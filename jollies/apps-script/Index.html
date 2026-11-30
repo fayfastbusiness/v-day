@@ -481,10 +481,20 @@ function render() {
 /* ===================== Loading ===================== */
 let passcode = '', lastLoad = 0, loading = false;
 try { passcode = sessionStorage.getItem('jb-pass') || ''; } catch (e) {}
-function load() {
+function load(fresh) {
   if (loading) return; loading = true;
-  document.getElementById('updated').textContent = 'Loading from Google Sheets…';
-  google.script.run.withSuccessHandler(onData).withFailureHandler(onFail).getDashboardData(passcode);
+  document.getElementById('updated').textContent = (M ? 'Showing ' + shownAt + ' · getting the latest…' : 'Loading from Google Sheets…');
+  google.script.run.withSuccessHandler(onData).withFailureHandler(onFail).getDashboardData(passcode, !!fresh);
+}
+// Show the last numbers this browser saw straight away, while the latest ones load.
+let shownAt = '';
+function showSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('jb-last') || 'null');
+    if (!saved || !saved.data) return;
+    const t = new Date(saved.at); shownAt = pad(t.getHours()) + ':' + pad(t.getMinutes());
+    M = buildModel(saved.data); render();
+  } catch (e) {}
 }
 function onData(res) {
   loading = false; lastLoad = Date.now();
@@ -492,8 +502,10 @@ function onData(res) {
   try { sessionStorage.setItem('jb-pass', passcode); } catch (e) {}
   document.getElementById('gate').hidden = true; document.getElementById('app').hidden = false;
   M = buildModel(res.data || {}); render();
-  const t = new Date(res.at);
-  document.getElementById('updated').textContent = 'Updated ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + (REFRESH_MINUTES > 0 ? ' · reloads every ' + REFRESH_MINUTES + ' min' : '');
+  try { localStorage.setItem('jb-last', JSON.stringify({at: res.at, data: res.data})); } catch (e) {}
+  const t = new Date(res.at); shownAt = pad(t.getHours()) + ':' + pad(t.getMinutes());
+  document.getElementById('updated').textContent = 'Updated ' + shownAt + (res.cached ? '' : ' · read in ' + (res.ms / 1000).toFixed(1) + ' s') +
+    (res.mode === 'basic' ? ' (basic mode)' : '') + (REFRESH_MINUTES > 0 ? ' · reloads every ' + REFRESH_MINUTES + ' min' : '');
   const errs = Object.keys(res.errors || {});
   const box = document.getElementById('loadErr'); box.hidden = !errs.length;
   box.textContent = errs.length ? 'Some sheets could not be read: ' + errs.join(', ') + '. Check that the script owner still has access to them.' : '';
@@ -510,7 +522,7 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
   document.querySelectorAll('section').forEach((s) => { s.hidden = s.id !== t.dataset.tab; });
   if (t.dataset.tab === 'finance' && M) cashChart(document.getElementById('cashChart'), M.cashMonthly);
 }));
-document.getElementById('reload').addEventListener('click', load);
+document.getElementById('reload').addEventListener('click', () => load(true));
 document.getElementById('orderFilter').addEventListener('change', (e) => { orderView = e.target.value; render(); });
 document.getElementById('recipePick').addEventListener('change', (e) => { recipeView = e.target.value; render(); });
 document.getElementById('gateForm').addEventListener('submit', (e) => { e.preventDefault(); passcode = document.getElementById('pass').value; load(); });
@@ -520,7 +532,7 @@ if (REFRESH_MINUTES > 0) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad >= REFRESH_MINUTES * 60000) load(); });
 }
 
-if (NEEDS_PASSCODE && !passcode) { document.getElementById('gate').hidden = false; } else { document.getElementById('app').hidden = false; load(); }
+if (NEEDS_PASSCODE && !passcode) { document.getElementById('gate').hidden = false; } else { document.getElementById('app').hidden = false; if (!NEEDS_PASSCODE) showSaved(); load(); }
 </script>
 </body>
 </html>
