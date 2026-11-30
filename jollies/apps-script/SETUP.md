@@ -1,7 +1,7 @@
 # Jollies Bakery Monitor: Google Apps Script setup
 
 A live dashboard over the "Our Bakeshop!" Google Sheets. It reads the sheets every time someone
-opens it (and every 5 minutes while it stays open), using **your** Google access. Staff only need
+opens the link (or presses **Reload now**), using **your** Google access. Staff only need
 the link: no claude.ai account and no access to the sheet files. It never changes the sheets.
 
 ## Set it up (about 10 minutes, once)
@@ -28,7 +28,8 @@ the link: no claude.ai account and no access to the sheet files. It never change
 
 - `PASSCODE: ''`: put a word between the quotes (for example `'jollies2026'`) to make viewers type
   it once per browser session.
-- `REFRESH_MINUTES: 5`: how often an open dashboard reloads.
+- `REFRESH_MINUTES: 0`: the sheets are read only when the link is opened or **Reload now** is pressed.
+  Set a number (for example `5`) to also reload an open dashboard every that many minutes.
 
 ## After changing the code
 

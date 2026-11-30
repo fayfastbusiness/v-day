@@ -14,8 +14,9 @@ const CONFIG = {
   FIN: '1O28rmIvXuKKEH0YqvBk1zTEMM3fAh9RseNc1xWxzarw', // [Jollies] Finance
   // Optional passcode. Leave '' for none. If set, viewers type it once per browser.
   PASSCODE: '',
-  // How often an open dashboard reloads from the sheets, in minutes.
-  REFRESH_MINUTES: 5,
+  // 0 = read the sheets only when someone opens the link or presses "Reload now".
+  // Set a number (e.g. 5) to also reload an open dashboard every that many minutes.
+  REFRESH_MINUTES: 0,
 };
 
 // Which cells to read. Hidden rows and columns are always left out.

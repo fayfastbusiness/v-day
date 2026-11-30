@@ -185,7 +185,7 @@
 </div>
 
 <script>
-var REFRESH_MINUTES = Number('<?= refreshMinutes ?>') || 5;
+var REFRESH_MINUTES = Number('<?= refreshMinutes ?>') || 0; // 0 = only when the page is opened or Reload now is pressed
 var NEEDS_PASSCODE = '<?= needsPasscode ?>' === 'true';
 </script>
 <script>
@@ -493,7 +493,7 @@ function onData(res) {
   document.getElementById('gate').hidden = true; document.getElementById('app').hidden = false;
   M = buildModel(res.data || {}); render();
   const t = new Date(res.at);
-  document.getElementById('updated').textContent = 'Updated ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' · reloads every ' + REFRESH_MINUTES + ' min';
+  document.getElementById('updated').textContent = 'Updated ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + (REFRESH_MINUTES > 0 ? ' · reloads every ' + REFRESH_MINUTES + ' min' : '');
   const errs = Object.keys(res.errors || {});
   const box = document.getElementById('loadErr'); box.hidden = !errs.length;
   box.textContent = errs.length ? 'Some sheets could not be read: ' + errs.join(', ') + '. Check that the script owner still has access to them.' : '';
@@ -515,8 +515,10 @@ document.getElementById('orderFilter').addEventListener('change', (e) => { order
 document.getElementById('recipePick').addEventListener('change', (e) => { recipeView = e.target.value; render(); });
 document.getElementById('gateForm').addEventListener('submit', (e) => { e.preventDefault(); passcode = document.getElementById('pass').value; load(); });
 window.addEventListener('resize', () => { if (M && !document.getElementById('finance').hidden) cashChart(document.getElementById('cashChart'), M.cashMonthly); });
-setInterval(() => { if (!document.hidden && Date.now() - lastLoad >= REFRESH_MINUTES * 60000) load(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad >= REFRESH_MINUTES * 60000) load(); });
+if (REFRESH_MINUTES > 0) {
+  setInterval(() => { if (!document.hidden && Date.now() - lastLoad >= REFRESH_MINUTES * 60000) load(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad >= REFRESH_MINUTES * 60000) load(); });
+}
 
 if (NEEDS_PASSCODE && !passcode) { document.getElementById('gate').hidden = false; } else { document.getElementById('app').hidden = false; load(); }
 </script>
