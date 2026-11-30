@@ -1,7 +1,7 @@
 # Jollies Bakery Monitor: Google Apps Script setup
 
-A live dashboard over the "Our Bakeshop!" Google Sheets. It reads the sheets every time someone
-opens the link (or presses **Reload now**), using **your** Google access. Staff only need
+A live dashboard over the "Our Bakeshop!" Google Sheets. Google prepares the numbers in the background every 5 minutes, so the
+page opens with them already in it, then checks for newer ones; **Reload now** reads the sheets fresh. It uses **your** Google access. Staff only need
 the link: no claude.ai account and no access to the sheet files. It never changes the sheets.
 
 ## Set it up (about 10 minutes, once)
@@ -26,15 +26,20 @@ the link: no claude.ai account and no access to the sheet files. It never change
    if you see "Google hasn't verified this app", click **Advanced → Go to Jollies Bakery Monitor (unsafe)**
    (it is your own script) → **Allow**. It only asks for permission to read your spreadsheets.
 9. Copy the **Web app URL** (ends in `/exec`). That is the link to send to staff.
+10. **Make it open instantly**: back in the editor, pick **setupAutoUpdate** in the function menu
+    at the top (next to *Debug*), then click **Run**. Allow access if asked. From then on Google
+    reads the sheets in the background every 5 minutes and the page opens with numbers already in it.
+    Do this once (and again only if you change `SNAPSHOT_MINUTES`).
 
 ## Optional settings (top of Code.gs)
 
 - `PASSCODE: ''`: put a word between the quotes (for example `'jollies2026'`) to make viewers type
   it once per browser session.
-- `REFRESH_MINUTES: 0`: the sheets are read only when the link is opened or **Reload now** is pressed.
-  Set a number (for example `5`) to also reload an open dashboard every that many minutes.
-- `CACHE_SECONDS: 60`: opens within a minute of the last read reuse it, so several people opening
-  the link together get it instantly. **Reload now** always reads fresh. Set `0` to always read fresh.
+- `SNAPSHOT_MINUTES: 5`: how often Google prepares fresh numbers in the background (5, 10, 15 or 30).
+  Keep 5 or more: free Google accounts get 90 minutes of background running time a day.
+- `FRESHEN_AFTER_SECONDS: 60`: if the prepared numbers are older than this when someone opens the
+  page, it shows them straight away and quietly reads the sheets again to swap in the newest.
+- `REFRESH_MINUTES: 0`: reload an open page every that many minutes (0 = only on open or **Reload now**).
 
 ## After changing the code
 
@@ -55,6 +60,8 @@ Hidden rows and columns in the sheets are always left out. Customer names, phone
 addresses and tracking numbers are never sent to the page.
 
 ## If something goes wrong
+
+- **Still slow to open**: step 10 (setupAutoUpdate) has not been run, or was run before the latest code was pasted. Run it again.
 
 - **Slow, and the top says "basic mode"**: the Google Sheets API service is not switched on (step 5).
 

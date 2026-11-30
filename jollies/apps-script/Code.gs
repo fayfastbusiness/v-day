@@ -2,8 +2,12 @@
  * Jollies Bakery Monitor: a live, read-only dashboard over the "Our Bakeshop!" Google Sheets.
  *
  * Deploy as a web app (Deploy > New deployment > Web app) with "Execute as: Me".
- * Every time someone opens the link it reads the sheets with your Google access, so viewers
- * do not need access to the sheet files themselves. Nothing in the sheets is ever changed.
+ * It reads the sheets with your Google access, so viewers do not need access to the sheet
+ * files themselves. Nothing in the sheets is ever changed.
+ *
+ * Speed: run setupAutoUpdate() once (Run menu). Google then reads the sheets in the background
+ * every SNAPSHOT_MINUTES and keeps the result ready, so the page opens with numbers already in it
+ * and quietly checks for newer ones.
  */
 
 // ---- Settings you may change ------------------------------------------------------------
@@ -12,14 +16,17 @@ const CONFIG = {
   OPS: '14sqGUbQ2th-0tJJwgLz3frhiMZSZCxJBaWLHC24sknU', // [Jollies] Operations
   MKT: '1_Hx9DiWX0ZXZX52bQ49IaJ5ziGLj0uaACgGE1hVX4yk', // [Jollies] Marketing
   FIN: '1O28rmIvXuKKEH0YqvBk1zTEMM3fAh9RseNc1xWxzarw', // [Jollies] Finance
-  // Optional passcode. Leave '' for none. If set, viewers type it once per browser.
+  // Optional passcode. Leave '' for none. If set, viewers type it once per browser
+  // (and the page no longer opens with the numbers already in it).
   PASSCODE: '',
-  // 0 = read the sheets only when someone opens the link or presses "Reload now".
-  // Set a number (e.g. 5) to also reload an open dashboard every that many minutes.
+  // How often Google prepares fresh numbers in the background (needs setupAutoUpdate once).
+  // 5, 10, 15 or 30. Keep 5 or more: free Google accounts get 90 minutes of background time a day.
+  SNAPSHOT_MINUTES: 5,
+  // When the prepared numbers are older than this many seconds, the open page quietly reads the
+  // sheets again and swaps in the newest numbers. 0 = never (show the prepared numbers only).
+  FRESHEN_AFTER_SECONDS: 60,
+  // Reload an open dashboard every this many minutes. 0 = only on open or "Reload now".
   REFRESH_MINUTES: 0,
-  // Opens within this many seconds of the last read reuse it (much faster when several people
-  // open the link together). "Reload now" always reads fresh. 0 = always read fresh.
-  CACHE_SECONDS: 60,
 };
 
 // Which cells to read. Hidden rows and columns are always left out.
@@ -44,25 +51,52 @@ const SOURCES = {
 function doGet() {
   const page = HtmlService.createTemplateFromFile('Index');
   page.refreshMinutes = CONFIG.REFRESH_MINUTES;
+  page.freshenAfter = CONFIG.FRESHEN_AFTER_SECONDS;
   page.needsPasscode = CONFIG.PASSCODE !== '';
+  // Put the prepared numbers straight into the page (not when a passcode protects it).
+  let snap = null;
+  if (CONFIG.PASSCODE === '') { try { snap = loadSnapshot_(); } catch (e) { snap = null; } }
+  page.initialJson = JSON.stringify(snap).replace(/</g, '\\u003c');
   return page.evaluate()
     .setTitle('Jollies Bakery Monitor')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 /**
- * Called by the page. Returns the visible cells of every source, as text exactly as shown in the sheet.
- * fresh = true skips the short cache (the "Reload now" button).
+ * Called by the page. fresh = true reads the sheets now ("Reload now", or freshening old numbers);
+ * otherwise the prepared numbers are returned when there are any.
  */
 function getDashboardData(passcode, fresh) {
   if (CONFIG.PASSCODE !== '' && String(passcode || '') !== CONFIG.PASSCODE) {
     return { ok: false, needPasscode: true };
   }
-  const cache = CacheService.getScriptCache();
-  if (!fresh && CONFIG.CACHE_SECONDS > 0) {
-    const hit = cache.get('jb-data');
-    if (hit) { const res = JSON.parse(hit); res.cached = true; return res; }
+  if (!fresh) {
+    const snap = loadSnapshot_();
+    if (snap) return snap;
   }
+  const res = readAll_();
+  if (!Object.keys(res.errors).length) saveSnapshot_(res);
+  return res;
+}
+
+/** Background job (time trigger): read the sheets and keep the result ready. */
+function refreshSnapshot() {
+  const res = readAll_();
+  if (!Object.keys(res.errors).length) saveSnapshot_(res);
+}
+
+/** Run this once from the editor (select it, then Run). Safe to run again after changing SNAPSHOT_MINUTES. */
+function setupAutoUpdate() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'refreshSnapshot') ScriptApp.deleteTrigger(t);
+  });
+  const every = [5, 10, 15, 30].indexOf(CONFIG.SNAPSHOT_MINUTES) >= 0 ? CONFIG.SNAPSHOT_MINUTES : 5;
+  ScriptApp.newTrigger('refreshSnapshot').timeBased().everyMinutes(every).create();
+  refreshSnapshot();
+}
+
+/** Reads every source. */
+function readAll_() {
   const started = Date.now();
   const fast = typeof Sheets !== 'undefined'; // the Google Sheets API advanced service is switched on
   const data = {};
@@ -76,10 +110,29 @@ function getDashboardData(passcode, fresh) {
       ids.forEach(function (id) { errors[id] = String(e && e.message ? e.message : e); });
     }
   });
-  const res = { ok: true, at: new Date().toISOString(), ms: Date.now() - started, mode: fast ? 'fast' : 'basic', data: data, errors: errors };
-  if (CONFIG.CACHE_SECONDS > 0 && !Object.keys(errors).length) {
-    try { cache.put('jb-data', JSON.stringify(res), Math.min(21600, CONFIG.CACHE_SECONDS)); } catch (e) { /* too large to cache: fine */ }
-  }
+  return { ok: true, at: new Date().toISOString(), ms: Date.now() - started, mode: fast ? 'fast' : 'basic', data: data, errors: errors };
+}
+
+/** The prepared numbers live in the script cache, split into pieces under 100 KB. */
+function saveSnapshot_(res) {
+  const text = JSON.stringify(res);
+  const size = 90000, parts = {};
+  let n = 0;
+  for (let k = 0; k < text.length; k += size) parts['jb-snap-' + (n++)] = text.slice(k, k + size);
+  parts['jb-snap-n'] = String(n);
+  try { CacheService.getScriptCache().putAll(parts, 21600); } catch (e) { /* cache full or unavailable: the page still reads live */ }
+}
+function loadSnapshot_() {
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get('jb-snap-n') || 0);
+  if (!n) return null;
+  const keys = [];
+  for (let k = 0; k < n; k++) keys.push('jb-snap-' + k);
+  const got = cache.getAll(keys);
+  let text = '';
+  for (let k = 0; k < n; k++) { if (got[keys[k]] == null) return null; text += got[keys[k]]; }
+  const res = JSON.parse(text);
+  res.cached = true;
   return res;
 }
 
