@@ -132,7 +132,7 @@
       </div>
       <div class="card"><div class="head"><h2>What to bake</h2><div class="legend"><span><i style="background:var(--s1)"></i>Paid</span><span><i style="background:var(--s2)"></i>Unpaid</span></div></div>
         <div class="bars" id="bake"><span class="loading">Loading…</span></div>
-        <p class="note"><b data-v="batch.madeleines">—</b> madeleines and <b data-v="batch.cookies">—</b> cookies, of which <b data-v="batch.noFlavour">—</b> madeleines have no flavour chosen yet.</p>
+        <p class="note"><b data-v="batch.madeleines">—</b> madeleines and <b data-v="batch.cookies">—</b> cookies, still to choose: <b data-v="batch.noFlavour">—</b> madeleine flavours and <b data-v="batch.noStyle">—</b> cookie styles.</p>
       </div>
     </div>
     <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before</span></div>
@@ -239,7 +239,7 @@ function tableRows(grid, key, opts) {
   if (opts.stopAtBlank) { const end = body.findIndex((r) => !r.some((c) => c)); if (end >= 0) body = body.slice(0, end); }
   const num = opts.num || [];
   return body.filter((r) => r[k.j]).map((r) => {
-    const o = {}; cols.forEach((c) => { o[c.name] = (num.includes(c.name) || (opts.numPrefix && c.name.startsWith(opts.numPrefix))) ? toNum(r[c.j]) : r[c.j]; }); return o;
+    const o = {}; cols.forEach((c) => { o[c.name] = (num.includes(c.name) || (opts.numPrefix || []).some((pre) => c.name.startsWith(pre))) ? toNum(r[c.j]) : r[c.j]; }); return o;
   }).filter((o) => !opts.dropExample || !/^EXAMPLE/i.test(o[opts.dropExample] || ''));
 }
 function pairRows(grid) { return grid.filter((r) => r[0] && r[1]).map((r) => ({Key: slug(r[0]), Item: r[0], Value: r[1], Number: toNum(r[1])})); }
@@ -248,7 +248,7 @@ function buildModel(raw) {
   const g = (id) => raw[id] || [];
   const D = {
     settings: pairRows(g('ops_settings')),
-    orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID'}, numPrefix: 'Madeleine ', num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)']}),
+    orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID'}, numPrefix: ['Madeleine ', 'Cookie '], num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)']}),
     menu: tableRows(g('ops_menu'), 'Product', {stopAtBlank: true, num: ['Price (THB)', 'Est. cost incl. packaging (THB)', 'Profit per unit (THB)', 'Margin %', 'Shelf life (days)', 'Max units per batch']}),
     menuNotes: pairRows(g('menu_notes')),
     recipes: tableRows(g('ops_recipes'), 'Product', {num: ['Qty per piece (packaging: per pack)', 'Cost per unit sold (THB)']}),
@@ -285,26 +285,33 @@ function buildModel(raw) {
 
   // Pieces to bake for the next batch.
   const mine = live.filter((o) => o['FINAL ship date'] === next.ship);
-  const flavours = [...new Set(D.orders.flatMap((o) => Object.keys(o)).filter((k) => /^madeleine\s+/i.test(k)))];
-  const pieces = flavours.map((f) => ({item: f, kind: 'Madeleine', paid: 0, unpaid: 0}));
-  const none = {item: 'No flavour chosen', kind: 'Madeleine', paid: 0, unpaid: 0}, cookie = {item: 'Cookie', kind: 'Cookie', paid: 0, unpaid: 0};
+  // Madeleine flavours are the "Madeleine …" columns; cookie styles are the "Cookie …" columns
+  // (the plain "Cookie" column is the order's cookie total).
+  const keys = [...new Set(D.orders.flatMap((o) => Object.keys(o)))];
+  const flavours = keys.filter((k) => /^madeleine\s+/i.test(k)), styles = keys.filter((k) => /^cookie\s+/i.test(k));
+  const madeRows = flavours.map((f) => ({item: f, kind: 'Madeleine', paid: 0, unpaid: 0}));
+  const cookieRows = styles.map((f) => ({item: f, kind: 'Cookie', paid: 0, unpaid: 0}));
+  const noFlavour = {item: 'No flavour chosen', kind: 'Madeleine', missing: true, paid: 0, unpaid: 0};
+  const noStyle = {item: styles.length ? 'No style chosen' : 'Cookie', kind: 'Cookie', missing: styles.length > 0, paid: 0, unpaid: 0};
   mine.forEach((o) => {
     const col = isPaid(o) ? 'paid' : 'unpaid', qty = Number(o.Qty) || 0, item = String(o.Item || '');
     const mPer = (item.match(/(\d+)\s*madeleines?/i) || [])[1], cPer = (item.match(/(\d+)\s*cookies?/i) || [])[1];
     const madeExp = mPer ? qty * +mPer : (!cPer && /madeleine/i.test(item) ? qty : 0);
     const cookieExp = cPer ? qty * +cPer : (!mPer && /cookie/i.test(item) ? qty : 0);
-    let chosen = 0; pieces.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosen += v; });
-    none[col] += Math.max(0, madeExp - chosen);
-    cookie[col] += Math.max(Number(o.Cookie) || 0, cookieExp);
+    let chosenM = 0; madeRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenM += v; });
+    let chosenC = 0; cookieRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenC += v; });
+    noFlavour[col] += Math.max(0, madeExp - chosenM);
+    noStyle[col] += Math.max(0, Math.max(Number(o.Cookie) || 0, cookieExp, chosenC) - chosenC);
   });
-  const allPieces = pieces.concat([none, cookie]).map((p) => ({...p, total: p.paid + p.unpaid}));
+  const allPieces = madeRows.concat([noFlavour], cookieRows, [noStyle]).map((p) => ({...p, total: p.paid + p.unpaid}));
   const value = (o) => (Number(o['Total price (THB)']) || 0) + (Number(o['Delivery fee (THB)']) || 0);
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 6);
   const week = live.filter((o) => { const t = parseDate(o['Order date & time']); return t && t >= since; });
   const batch = {orders: mine.length, paid: mine.filter(isPaid).length, unpaid: mine.filter((o) => !isPaid(o)).length,
     revenue: mine.filter(isPaid).reduce((a, o) => a + value(o), 0), unpaidValue: mine.filter((o) => !isPaid(o)).reduce((a, o) => a + value(o), 0),
     piecesPaid: allPieces.reduce((a, p) => a + p.paid, 0), madeleines: allPieces.filter((p) => p.kind === 'Madeleine').reduce((a, p) => a + p.total, 0),
-    cookies: cookie.paid + cookie.unpaid, noFlavour: none.paid + none.unpaid};
+    cookies: allPieces.filter((p) => p.kind === 'Cookie').reduce((a, p) => a + p.total, 0), noFlavour: noFlavour.paid + noFlavour.unpaid,
+    noStyle: noStyle.missing ? noStyle.paid + noStyle.unpaid : 0};
 
   // All batches.
   const byShip = new Map();
@@ -362,7 +369,7 @@ const V = {
   'next.ship': (m) => fmt(m.next.ship, 'text'), 'next.bake': (m) => fmt(m.next.bake, 'text'), 'next.cutoff': (m) => fmt(m.next.cutoff, 'text'), 'next.window': (m) => fmt(m.next.window, 'text'),
   'batch.orders': (m) => fmt(m.batch.orders, 'int'), 'batch.paid': (m) => fmt(m.batch.paid, 'int'), 'batch.unpaid': (m) => fmt(m.batch.unpaid, 'int'),
   'batch.revenue': (m) => fmt(m.batch.revenue, 'thb'), 'batch.unpaidValue': (m) => fmt(m.batch.unpaidValue, 'thb'), 'batch.piecesPaid': (m) => fmt(m.batch.piecesPaid, 'int'),
-  'batch.madeleines': (m) => fmt(m.batch.madeleines, 'int'), 'batch.cookies': (m) => fmt(m.batch.cookies, 'int'), 'batch.noFlavour': (m) => fmt(m.batch.noFlavour, 'int'),
+  'batch.madeleines': (m) => fmt(m.batch.madeleines, 'int'), 'batch.cookies': (m) => fmt(m.batch.cookies, 'int'), 'batch.noFlavour': (m) => fmt(m.batch.noFlavour, 'int'), 'batch.noStyle': (m) => fmt(m.batch.noStyle, 'int'),
   'week.orders': (m) => fmt(m.week.orders, 'int'), 'week.revenue': (m) => fmt(m.week.revenue, 'thb'),
   'stock.alerts': (m) => fmt(m.stock.alerts, 'int'), 'stock.urgent': (m) => fmt(m.stock.urgent, 'int'), 'stock.reorder': (m) => fmt(m.stock.reorder, 'int'),
   'buy.cost': (m) => fmt(m.buy.cost, 'thb'), 'buy.items': (m) => fmt(m.buy.items, 'int'),
@@ -380,6 +387,7 @@ function fillTable(id, rows, cols, emptyText) {
 function bars(box, rows, max) {
   box.replaceChildren(); const tip = el('div', null, 'tip'); tip.hidden = true;
   rows.forEach((r) => {
+    if (r.heading) { box.append(el('div', r.heading, 'label')); return; }
     const line = el('div', null, 'bar'), track = el('div', null, 'track');
     [[r.a, 'var(--s1)'], [r.b, 'var(--s2)']].forEach(([v, c]) => { if (!v) return; const f = el('div', null, 'fill'); f.style.width = (100 * v / (max || 1)) + '%'; f.style.background = c; track.append(f); });
     line.append(el('span', r.label), track, el('span', r.value, 'val'));
@@ -427,6 +435,7 @@ function render() {
   const items = [];
   if (m.batch.unpaid) items.push([m.batch.unpaid + ' unpaid order(s) for the next batch (' + m.next.ship + '): chase before cut-off.', 'bad']);
   if (m.batch.noFlavour) items.push([m.batch.noFlavour + ' madeleine(s) in the next batch have no flavour chosen yet.', 'warn']);
+  if (m.batch.noStyle) items.push([m.batch.noStyle + ' cookie(s) in the next batch have no style chosen yet.', 'warn']);
   if (m.stock.urgent) items.push([m.stock.urgent + ' stock item(s) short for the active batch.', 'bad']);
   if (m.stock.reorder) items.push([m.stock.reorder + ' stock item(s) at or below their reorder point.', 'warn']);
   const fi = m.batches.reduce((a, r) => a + r.flavourIssues, 0); if (fi) items.push([fi + ' order line(s) where the flavour mix does not add up.', 'warn']);
@@ -437,10 +446,18 @@ function render() {
   items.forEach(([t, tn]) => { const li = el('li'); li.append(pill(tn === 'bad' ? 'Act' : 'Watch', tn), el('span', t)); ul.append(li); });
 
   // Bake bars
-  const bk = m.pieces.filter((p) => p.total > 0 || p.item !== 'No flavour chosen');
+  const bk = m.pieces.filter((p) => p.total > 0 || !p.missing);
   const box = document.getElementById('bake');
   if (!bk.some((p) => p.total)) box.replaceChildren(el('span', 'No orders for the next batch yet.', 'note'));
-  else bars(box, bk.map((p) => ({label: p.item.replace(/^Madeleine\s+/i, ''), a: p.paid, b: p.unpaid, value: fmt(p.total, 'int'), tip: p.item + ': ' + p.paid + ' paid, ' + p.unpaid + ' unpaid'})), Math.max(1, ...bk.map((p) => p.total)));
+  else {
+    const rows = [];
+    ['Madeleine', 'Cookie'].forEach((kind) => {
+      const group = bk.filter((p) => p.kind === kind); if (!group.length) return;
+      rows.push({heading: kind === 'Madeleine' ? 'Madeleines' : 'Cookies'});
+      group.forEach((p) => rows.push({label: p.item.replace(/^(Madeleine|Cookie)\s+/i, ''), a: p.paid, b: p.unpaid, value: fmt(p.total, 'int'), tip: p.item + ': ' + p.paid + ' paid, ' + p.unpaid + ' unpaid'}));
+    });
+    bars(box, rows, Math.max(1, ...bk.map((p) => p.total)));
+  }
 
   fillTable('schedule', m.schedule.map((r) => [r.ship, r.bake, r.cutoff, pill(r.window, r.window === 'open' ? 'ok' : ''), [fmt(r.orders, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n']]), 7, 'No ship dates ahead.');
   fillTable('batches', m.batches.map((r) => [r.ship, [fmt(r.orders, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n'], [fmt(r.revenue, 'int'), 'n'], [fmt(r.flavourIssues, 'int'), 'n']]), 6, 'No orders yet.');
