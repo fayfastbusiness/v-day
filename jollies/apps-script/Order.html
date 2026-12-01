@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Jollies · New order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Noto+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f3ef; --panel: #fffdfa; --line: #e6ddd2; --fg: #2a2420; --muted: #74685e;
+    --accent: #b5552f; --accent-ink: #fff; --accent-soft: #f6e3d9;
+    --ok: #12782f; --ok-bg: #e3f3e1; --warn: #9a6400; --warn-bg: #fdf0cf; --bad: #b42828; --bad-bg: #fbe2e0;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161311; --panel: #201c19; --line: #3a332d; --fg: #f1ebe5; --muted: #b3a79c;
+      --accent: #e0835c; --accent-ink: #1b1411; --accent-soft: #3b271d;
+      --ok: #5cc95c; --ok-bg: #1d301c; --warn: #f2c35a; --warn-bg: #3a2f14; --bad: #f08080; --bad-bg: #3d1f1f; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 "Noto Sans Thai", Inter, system-ui, sans-serif; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 16px max(14px, env(safe-area-inset-left)) 120px; display: grid; gap: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  h1 { font: 500 24px/1.1 Fraunces, Georgia, serif; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
+  a.link { color: var(--accent); font-size: 14px; text-decoration: none; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+  label.field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  input, textarea, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; width: 100%; }
+  textarea { resize: vertical; min-height: 64px; }
+  input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .line-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .line-title { font-weight: 600; }
+  .x { font: inherit; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; padding: 4px 6px; }
+  .group { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 4px; }
+  .step { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 4px 0; }
+  .stepper { display: flex; align-items: center; gap: 4px; }
+  .stepper button { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 22px; line-height: 1; cursor: pointer; }
+  .stepper button.plus { background: var(--accent-soft); border-color: transparent; }
+  .stepper output { min-width: 30px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .status { font-size: 13px; border-radius: 10px; padding: 6px 10px; }
+  .status.ok { background: var(--ok-bg); color: var(--ok); } .status.warn { background: var(--warn-bg); color: var(--warn); }
+  .add { font: inherit; border: 1px dashed var(--accent); color: var(--accent); background: none; border-radius: 12px; padding: 12px; cursor: pointer; font-weight: 600; }
+  .check { display: flex; gap: 10px; align-items: center; font-size: 15px; }
+  .check input { width: 22px; height: 22px; accent-color: var(--accent); }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line);
+    padding: 10px max(14px, env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom)); }
+  .bar-in { max-width: 560px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
+  .sum { flex: 1; font-size: 13px; color: var(--muted); }
+  .sum b { display: block; font-size: 20px; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .save { font: inherit; font-weight: 600; font-size: 16px; border: 0; border-radius: 12px; padding: 14px 20px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  .save:disabled { opacity: .6; }
+  .err { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .done { text-align: center; display: grid; gap: 10px; padding: 26px 16px; }
+  .done .big { font: 500 34px/1.1 Fraunces, Georgia, serif; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .loading { text-align: center; color: var(--muted); padding: 40px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>New order</h1>
+    <a class="link" href="<?= dashboardUrl ?>">Dashboard →</a>
+  </header>
+
+  <div id="loading" class="loading">กำลังโหลดเมนู…</div>
+  <div id="loadErr" class="err" hidden></div>
+
+  <form id="form" hidden autocomplete="off">
+    <div class="card" id="pinCard" hidden>
+      <label class="field">รหัสพนักงาน (PIN)<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+    </div>
+
+    <div class="card">
+      <h2>ลูกค้า</h2>
+      <label class="field">ชื่อลูกค้า *<input id="customer" required></label>
+      <label class="field">LINE / เบอร์โทร<input id="contact"></label>
+    </div>
+
+    <div id="lines" style="display:grid;gap:14px"></div>
+    <button type="button" class="add" id="addLine">+ เพิ่มกล่อง / ถุง</button>
+
+    <div class="card">
+      <h2>การส่ง</h2>
+      <div class="chips" id="delivery"></div>
+      <label class="field">ค่าส่ง (บาท)<input id="fee" type="number" inputmode="decimal" min="0" step="1" value="0"></label>
+      <label class="field">ที่อยู่<textarea id="address"></textarea></label>
+      <div class="field" style="display:grid;gap:6px"><span class="muted">วันส่ง</span><div class="chips" id="ship"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>การชำระเงิน</h2>
+      <div class="chips" id="payment"></div>
+      <label class="check" id="discountRow" hidden><input type="checkbox" id="discount"><span id="discountLabel">ส่วนลดพิเศษ</span></label>
+      <label class="field">หมายเหตุ<textarea id="notes"></textarea></label>
+    </div>
+    <div id="saveErr" class="err" hidden></div>
+  </form>
+
+  <div id="done" class="card done" hidden>
+    <div class="muted">บันทึกลง Google Sheet แล้ว</div>
+    <div class="big" id="doneId">—</div>
+    <div id="doneInfo"></div>
+    <div id="doneChecks"></div>
+    <button type="button" class="save" id="again">กรอกออเดอร์ใหม่</button>
+  </div>
+</div>
+
+<div class="bar" id="bar" hidden>
+  <div class="bar-in">
+    <div class="sum">ยอดประมาณ<b id="total">฿0</b></div>
+    <button type="button" class="save" id="save">บันทึกออเดอร์</button>
+  </div>
+</div>
+
+<script>
+var PIN_REQUIRED = '<?= pinRequired ?>' === 'true';
+</script>
+<script>
+let F = null;          // menu and choices from the sheet
+let lines = [];        // [{item, pieces:{col: n}}]
+let delivery = '', payment = '', ship = '';
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const baht = (n) => '฿' + Math.round(n).toLocaleString('en-US');
+const short = (name) => name.replace(/^(Madeleine|Cookie)\s+/i, '');
+const itemOf = (name) => F.items.find((i) => i.name === name) || F.items[0];
+
+function chips(box, list, current, onPick) {
+  box.replaceChildren(...list.map((o) => {
+    const b = el('button', o.label, 'chip'); b.type = 'button'; b.setAttribute('aria-pressed', o.value === current ? 'true' : 'false');
+    b.onclick = () => onPick(o.value); return b;
+  }));
+}
+function newLine() { return {item: F.items[0].name, pieces: {}}; }
+
+function renderLines() {
+  const box = $('lines');
+  box.replaceChildren(...lines.map((ln, idx) => {
+    const info = itemOf(ln.item), card = el('div', null, 'card');
+    const head = el('div', null, 'line-head');
+    head.append(el('span', (info.kind === 'box' ? 'กล่องที่ ' : 'ถุงที่ ') + (idx + 1), 'line-title'));
+    if (lines.length > 1) { const x = el('button', 'ลบ', 'x'); x.type = 'button'; x.onclick = () => { lines.splice(idx, 1); renderAll(); }; head.append(x); }
+    card.append(head);
+    const kinds = el('div', null, 'chips');
+    chips(kinds, F.items.map((i) => ({value: i.name, label: i.name})), ln.item, (v) => { ln.item = v; renderAll(); });
+    card.append(kinds);
+    const group = (title, names) => {
+      if (!names.length) return;
+      card.append(el('div', title, 'group'));
+      names.forEach((name) => {
+        const row = el('div', null, 'step'); row.append(el('span', short(name)));
+        const st = el('div', null, 'stepper');
+        const minus = el('button', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'ลด ' + short(name));
+        const out = el('output', String(ln.pieces[name] || 0));
+        const plus = el('button', '+', 'plus'); plus.type = 'button'; plus.setAttribute('aria-label', 'เพิ่ม ' + short(name));
+        minus.onclick = () => { ln.pieces[name] = Math.max(0, (ln.pieces[name] || 0) - 1); renderAll(); };
+        plus.onclick = () => { ln.pieces[name] = (ln.pieces[name] || 0) + 1; renderAll(); };
+        st.append(minus, out, plus); row.append(st); card.append(row);
+      });
+    };
+    group('มาเดอลีน', F.madeleines);
+    group('คุกกี้', F.cookies);
+    const m = F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0), c = F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0);
+    let text, ok;
+    if (info.kind === 'box') { ok = m === F.perBox.m && c === F.perBox.c; text = 'มาเดอลีน ' + m + '/' + F.perBox.m + ' · คุกกี้ ' + c + '/' + F.perBox.c + (ok ? ' ✓' : ''); }
+    else { ok = m + c >= F.minBag; text = 'รวม ' + (m + c) + ' ชิ้น' + (ok ? ' ✓' : ' (ขั้นต่ำ ' + F.minBag + ' ชิ้น)'); }
+    card.append(el('div', text, 'status ' + (ok ? 'ok' : 'warn')));
+    return card;
+  }));
+}
+function lineTotal(ln) {
+  const info = itemOf(ln.item);
+  if (info.kind === 'box') return info.price;
+  return F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0) * F.piecePrice.m + F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0) * F.piecePrice.c;
+}
+function renderTotal() {
+  let items = lines.reduce((a, ln) => a + lineTotal(ln), 0);
+  if ($('discount').checked) items *= (1 - F.discount);
+  $('total').textContent = baht(items + (Number($('fee').value) || 0));
+}
+function renderAll() {
+  renderLines();
+  chips($('delivery'), F.deliveries.map((d) => ({value: d, label: d})), delivery, (v) => { delivery = v; if (/pickup/i.test(v)) $('fee').value = 0; renderAll(); });
+  chips($('payment'), F.payments.map((p) => ({value: p, label: p})), payment, (v) => { payment = v; renderAll(); });
+  const auto = F.ships.find((s) => s.open);
+  chips($('ship'), [{value: '', label: 'อัตโนมัติ' + (auto ? ' (' + auto.label + ')' : '')}].concat(F.ships.map((s) => ({value: s.iso, label: s.label}))), ship, (v) => { ship = v; renderAll(); });
+  renderTotal();
+}
+
+function start() {
+  google.script.run.withSuccessHandler((f) => {
+    F = f; $('loading').hidden = true; $('form').hidden = false; $('bar').hidden = false;
+    let savedPin = ''; try { savedPin = sessionStorage.getItem('jb-order-pin') || ''; } catch (e) {}
+    $('pinCard').hidden = !PIN_REQUIRED || !!savedPin; $('pin').value = savedPin;
+    if (F.hasDiscount && F.discount) { $('discountRow').hidden = false; $('discountLabel').textContent = 'ส่วนลดพิเศษ ' + Math.round(F.discount * 100) + '%'; }
+    delivery = F.deliveries[0] || ''; payment = F.payments[0] || ''; ship = '';
+    lines = [newLine()]; renderAll();
+  }).withFailureHandler((e) => { $('loading').hidden = true; $('loadErr').hidden = false; $('loadErr').textContent = 'โหลดเมนูไม่ได้: ' + (e && e.message ? e.message : e); }).getOrderForm();
+}
+
+$('addLine').onclick = () => { lines.push(newLine()); renderAll(); window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}); };
+$('fee').oninput = renderTotal;
+$('discount').onchange = renderTotal;
+$('save').onclick = () => {
+  $('saveErr').hidden = true;
+  if (!$('customer').value.trim()) { $('saveErr').hidden = false; $('saveErr').textContent = 'กรุณาใส่ชื่อลูกค้า'; $('customer').focus(); return; }
+  const order = {
+    customer: $('customer').value, contact: $('contact').value, address: $('address').value, notes: $('notes').value,
+    delivery, payment, fee: Number($('fee').value) || 0, discount: $('discount').checked, shipDate: ship,
+    lines: lines.map((ln) => ({item: ln.item, pieces: ln.pieces})),
+  };
+  $('save').disabled = true; $('save').textContent = 'กำลังบันทึก…';
+  google.script.run.withSuccessHandler((r) => {
+    $('save').disabled = false; $('save').textContent = 'บันทึกออเดอร์';
+    if (r && r.needPin) { $('pinCard').hidden = false; $('saveErr').hidden = false; $('saveErr').textContent = 'PIN ไม่ถูกต้อง'; try { sessionStorage.removeItem('jb-order-pin'); } catch (e) {} $('pin').focus(); return; }
+    if (!r || !r.ok) { $('saveErr').hidden = false; $('saveErr').textContent = 'บันทึกไม่สำเร็จ: ' + ((r && r.error) || 'ลองใหม่อีกครั้ง'); return; }
+    try { sessionStorage.setItem('jb-order-pin', $('pin').value); } catch (e) {}
+    $('form').hidden = true; $('bar').hidden = true; $('done').hidden = false;
+    $('doneId').textContent = 'Order ' + r.id;
+    $('doneInfo').replaceChildren(el('div', 'ส่ง ' + (r.ship || '—')), el('div', 'ยอดรวม ' + (r.total ? '฿' + r.total : '—'), 'muted'));
+    const warn = (r.checks || []).filter((c) => c && !/^ok$/i.test(c));
+    $('doneChecks').replaceChildren(...warn.map((c) => el('div', 'ชีตแจ้ง: ' + c, 'status warn')));
+    window.scrollTo(0, 0);
+    google.script.run.refreshSnapshot(); // update the dashboard in the background
+  }).withFailureHandler((e) => {
+    $('save').disabled = false; $('save').textContent = 'บันทึกออเดอร์';
+    $('saveErr').hidden = false; $('saveErr').textContent = 'บันทึกไม่สำเร็จ: ' + (e && e.message ? e.message : e);
+  }).addOrder($('pin').value, order);
+};
+$('again').onclick = () => {
+  ['customer', 'contact', 'address', 'notes'].forEach((id) => { $(id).value = ''; });
+  $('fee').value = 0; $('discount').checked = false;
+  delivery = F.deliveries[0] || ''; payment = F.payments[0] || ''; ship = ''; lines = [newLine()];
+  $('done').hidden = true; $('form').hidden = false; $('bar').hidden = false; renderAll(); window.scrollTo(0, 0);
+};
+start();
+</script>
+</body>
+</html>

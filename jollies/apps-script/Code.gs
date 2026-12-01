@@ -27,6 +27,9 @@ const CONFIG = {
   FRESHEN_AFTER_SECONDS: 60,
   // Reload an open dashboard every this many minutes. 0 = only on open or "Reload now".
   REFRESH_MINUTES: 0,
+  // PIN staff type once (per browser session) before they can add orders from the order page.
+  // Leave '' to let anyone with the link add orders (not recommended).
+  ORDER_PIN: '',
 };
 
 // Which cells to read. Hidden rows and columns are always left out.
@@ -49,8 +52,18 @@ const SOURCES = {
 };
 // ------------------------------------------------------------------------------------------
 
-function doGet() {
+function doGet(e) {
+  // The order-entry page: <web app link>?page=order
+  if (e && e.parameter && e.parameter.page === 'order') {
+    const form = HtmlService.createTemplateFromFile('Order');
+    form.dashboardUrl = ScriptApp.getService().getUrl();
+    form.pinRequired = CONFIG.ORDER_PIN !== '';
+    return form.evaluate()
+      .setTitle('Jollies · New order')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+  }
   const page = HtmlService.createTemplateFromFile('Index');
+  page.orderUrl = ScriptApp.getService().getUrl() + '?page=order';
   page.refreshMinutes = CONFIG.REFRESH_MINUTES;
   page.freshenAfter = CONFIG.FRESHEN_AFTER_SECONDS;
   page.needsPasscode = CONFIG.PASSCODE !== '';
@@ -223,4 +236,170 @@ function parseA1_(a1) {
 
 function clean_(v) {
   return String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+}
+
+
+/* =============================== Order entry =============================== */
+
+const ORDERS_HEADER_ROW = 4;
+const H = {
+  id: 'Order ID (Date-Order NO.)', date: 'Order date & time', customer: 'Customer name', contact: 'LINE / phone',
+  item: 'Item', delivery: 'Delivery method', fee: 'Delivery fee (THB)', override: 'Ship date override',
+  ship: 'FINAL ship date', payment: 'Payment status', production: 'Production status',
+  address: 'Address', notes: 'Notes / issue', total: 'Order total (THB)', check: 'Flavour check',
+};
+
+function ordersSheet_() {
+  const book = SpreadsheetApp.openById(CONFIG.OPS);
+  const sheet = book.getSheetByName('Orders');
+  if (!sheet) throw new Error('The Orders tab was not found in [Jollies] Operations.');
+  const head = sheet.getRange(ORDERS_HEADER_ROW, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(clean_);
+  const col = function (name) { return head.indexOf(name) + 1; }; // 1-based, 0 when missing
+  return { book: book, sheet: sheet, head: head, col: col };
+}
+
+/** The choices in a cell's dropdown (from a range or a list). */
+function dropdown_(range, fallback) {
+  try {
+    const rule = range.getDataValidation();
+    if (rule) {
+      const v = rule.getCriteriaValues()[0];
+      const list = v && typeof v.getDisplayValues === 'function' ? v.getDisplayValues().map(function (r) { return r[0]; }) : (Array.isArray(v) ? v : []);
+      const out = list.map(clean_).filter(String);
+      if (out.length) return out;
+    }
+  } catch (e) { /* fall back */ }
+  return fallback;
+}
+
+/** Label -> value on the Menu tab (column A label, column B value). */
+function menuValues_(book) {
+  const rows = book.getSheetByName('Menu').getRange('A1:B60').getDisplayValues();
+  return rows.map(function (r) { return { label: clean_(r[0]), value: clean_(r[1]) }; }).filter(function (r) { return r.label; });
+}
+function num_(s) { const n = Number(String(s || '').replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; }
+
+/** The next ship dates (every Monday and Thursday from the launch date; cut-off the evening before). */
+function shipDates_(book, count) {
+  const tz = book.getSpreadsheetTimeZone();
+  const set = book.getSheetByName('Settings').getRange('A1:B12').getDisplayValues();
+  const find = function (re) { const r = set.find(function (x) { return re.test(x[0]); }); return r ? r[1] : ''; };
+  const hm = function (t, d) { const m = String(t).match(/(\d{1,2}):(\d{2})/); return m ? [Number(m[1]), Number(m[2])] : d; };
+  const cut = hm(find(/cut-off/i), [20, 0]), shipT = hm(find(/shipping time/i), [12, 0]);
+  const launchText = find(/first ship date/i);
+  const now = new Date();
+  const todayIso = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  let d = Utilities.parseDate(todayIso, tz, 'yyyy-MM-dd');
+  if (launchText) {
+    try {
+      const L = Utilities.parseDate(launchText.replace(/^[A-Za-z]{3}\s+/, ''), tz, 'dd MMM yyyy');
+      if (L > d) d = L;
+    } catch (e) { /* no launch date */ }
+  }
+  const out = [];
+  for (let i = 0; out.length < count && i < 60; i++, d = new Date(d.getTime() + 864e5)) {
+    const dow = Number(Utilities.formatDate(d, tz, 'u')); // 1 = Monday … 7 = Sunday
+    if (dow !== 1 && dow !== 4) continue;
+    const iso = Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+    const shipAt = Utilities.parseDate(iso + ' ' + shipT[0] + ':' + shipT[1], tz, 'yyyy-MM-dd H:m');
+    if (shipAt <= now) continue;
+    const bakeIso = Utilities.formatDate(new Date(d.getTime() - 864e5), tz, 'yyyy-MM-dd');
+    const cutAt = Utilities.parseDate(bakeIso + ' ' + cut[0] + ':' + cut[1], tz, 'yyyy-MM-dd H:m');
+    out.push({ iso: iso, label: Utilities.formatDate(d, tz, 'EEE dd MMM'), open: cutAt > now });
+  }
+  return out;
+}
+
+/** Everything the order page needs to draw its choices. */
+function getOrderForm() {
+  const o = ordersSheet_();
+  const menu = menuValues_(o.book);
+  const value = function (re) { const r = menu.find(function (x) { return re.test(x.label); }); return r ? r.value : ''; };
+  const items = dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.item)), menu.slice(1, 3).map(function (r) { return r.label; }));
+  const itemInfo = items.map(function (name) {
+    const r = menu.find(function (x) { return x.label === name; });
+    const price = r ? num_(r.value) : 0;
+    return { name: name, kind: price > 0 ? 'box' : 'bag', price: price };
+  });
+  const payments = dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.payment)), ['Unpaid', 'Paid']);
+  return {
+    items: itemInfo,
+    madeleines: o.head.filter(function (h) { return /^Madeleine\s+/i.test(h); }),
+    cookies: o.head.filter(function (h) { return /^Cookie\s+/i.test(h); }),
+    perBox: { m: num_(value(/madeleines per gift set/i)) || 6, c: num_(value(/cookies per gift set/i)) || 2 },
+    minBag: num_(value(/minimum pieces/i)) || 2,
+    piecePrice: { m: num_(value(/single madeleine/i)), c: num_(value(/single cookie/i)) },
+    discount: num_(value(/special discount/i)) / 100,
+    hasDiscount: o.head.some(function (h) { return /^special discount/i.test(h); }),
+    deliveries: dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.delivery)), ['Pickup', 'Grab Express', 'Thai Post', 'Other courier']),
+    payments: payments.filter(function (p) { return !/refund|cancel/i.test(p); }),
+    ships: shipDates_(o.book, 6),
+  };
+}
+
+/** Saves one order (one row per box or bag) into the first empty rows of the Orders tab. */
+function addOrder(pin, order) {
+  if (CONFIG.ORDER_PIN !== '' && String(pin || '') !== CONFIG.ORDER_PIN) return { ok: false, needPin: true };
+  const customer = clean_(order && order.customer);
+  const lines = (order && order.lines) || [];
+  if (!customer) return { ok: false, error: 'Please type the customer name.' };
+  if (!lines.length) return { ok: false, error: 'Add at least one box or bag.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const o = ordersSheet_();
+    const sheet = o.sheet, col = o.col;
+    [H.id, H.date, H.customer, H.item].forEach(function (h) { if (!col(h)) throw new Error('Column "' + h + '" was not found on the Orders tab.'); });
+    const tz = o.book.getSpreadsheetTimeZone();
+    const first = ORDERS_HEADER_ROW + 1, n = sheet.getMaxRows() - ORDERS_HEADER_ROW;
+    const read = function (h) { return sheet.getRange(first, col(h), n, 1).getDisplayValues().map(function (r) { return r[0]; }); };
+    const ids = read(H.id), names = read(H.customer), items = read(H.item), dates = read(H.date);
+    const free = [];
+    for (let i = 0; i < n && free.length < lines.length; i++) {
+      if (!ids[i] && !names[i] && !items[i] && !dates[i]) free.push(first + i);
+    }
+    if (free.length < lines.length) throw new Error('The Orders tab has no empty rows left. Add more rows (copy the formulas down) and try again.');
+
+    const now = new Date();
+    const override = order.shipDate ? Utilities.parseDate(order.shipDate, tz, 'yyyy-MM-dd') : '';
+    const discountCol = o.head.findIndex(function (h) { return /^special discount/i.test(h); }) + 1;
+    lines.forEach(function (line, k) {
+      const row = free[k];
+      const put = function (h, v) { const c = typeof h === 'number' ? h : col(h); if (c) sheet.getRange(row, c).setValue(v); };
+      put(H.date, now);
+      put(H.customer, customer);
+      put(H.contact, clean_(order.contact));
+      put(H.item, line.item);
+      Object.keys(line.pieces || {}).forEach(function (name) { const v = Number(line.pieces[name]) || 0; if (col(name)) put(name, v > 0 ? v : ''); });
+      put(H.delivery, order.delivery || '');
+      put(H.fee, k === 0 ? (Number(order.fee) || 0) : 0);
+      if (discountCol) put(discountCol, !!order.discount);
+      put(H.override, override);
+      put(H.payment, order.payment || 'Unpaid');
+      put(H.production, 'Pending');
+      if (k === 0) { put(H.address, clean_(order.address)); put(H.notes, clean_(order.notes)); }
+    });
+    SpreadsheetApp.flush();
+
+    // Order ID = day of the ship date + running number for that ship date, e.g. 0302.
+    const shipCell = sheet.getRange(free[0], col(H.ship));
+    const shipVal = shipCell.getValue();
+    const shipText = shipCell.getDisplayValue();
+    const dd = shipVal instanceof Date ? Utilities.formatDate(shipVal, tz, 'dd') : '00';
+    const allIds = sheet.getRange(first, col(H.id), n, 1).getDisplayValues().map(function (r) { return r[0]; });
+    const allShips = sheet.getRange(first, col(H.ship), n, 1).getDisplayValues().map(function (r) { return r[0]; });
+    let seq = 0;
+    allIds.forEach(function (id, i) { if (id && allShips[i] === shipText && id.indexOf(dd) === 0) seq = Math.max(seq, Number(id.slice(dd.length)) || 0); });
+    const id = dd + ('0' + (seq + 1)).slice(-2);
+    free.forEach(function (row) { sheet.getRange(row, col(H.id)).setNumberFormat('@').setValue(id); });
+    SpreadsheetApp.flush();
+
+    const total = col(H.total) ? sheet.getRange(free[0], col(H.total)).getDisplayValue() : '';
+    const checks = col(H.check) ? free.map(function (row) { return sheet.getRange(row, col(H.check)).getDisplayValue(); }) : [];
+    return { ok: true, id: id, ship: shipText, total: total, checks: checks, rows: free };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message ? e.message : e) };
+  } finally {
+    lock.releaseLock();
+  }
 }

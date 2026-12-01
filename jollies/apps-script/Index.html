@@ -90,7 +90,7 @@
   <header>
     <div class="top">
       <h1>Jollies Bakery Monitor</h1>
-      <div class="meta"><span id="updated">Loading from Google Sheets…</span><button class="btn" id="reload" type="button">Reload now</button></div>
+      <div class="meta"><span id="updated">Loading from Google Sheets…</span><button class="btn" id="reload" type="button">Reload now</button><a class="btn" href="<?= orderUrl ?>" style="text-decoration:none;color:var(--fg);font-weight:600">+ New order</a></div>
     </div>
     <p class="lede">Next batch ships <b data-v="next.ship">—</b> and is baked <b data-v="next.bake">—</b>; orders are <b data-v="next.window">—</b> until <b data-v="next.cutoff">—</b>.
       <b data-v="batch.orders">—</b> orders so far, <b data-v="batch.unpaid">—</b> unpaid. <b data-v="stock.alerts">—</b> stock items need buying, and cash on hand is <b data-v="cash.total">—</b>.</p>
@@ -250,7 +250,7 @@ function buildModel(raw) {
   const g = (id) => raw[id] || [];
   const D = {
     settings: pairRows(g('ops_settings')),
-    orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID'}, numPrefix: ['Madeleine ', 'Cookie '], num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)']}),
+    orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID', 'Qty (auto)': 'Qty'}, numPrefix: ['Madeleine ', 'Cookie '], num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)']}),
     menu: tableRows(g('ops_menu'), 'Product', {stopAtBlank: true, num: ['Price (THB)', 'Est. cost incl. packaging (THB)', 'Profit per unit (THB)', 'Margin %', 'Shelf life (days)', 'Max units per batch']}),
     menuNotes: pairRows(g('menu_notes')),
     recipes: tableRows(g('ops_recipes'), 'Product', {num: ['Qty per piece (packaging: per pack)', 'Cost per unit sold (THB)']}),
@@ -265,6 +265,7 @@ function buildModel(raw) {
     scb: tableRows(g('fin_tx_scb'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']}),
   };
   const pairVal = (rows, prefix) => (rows.find((r) => r.Key.startsWith(prefix)) || {});
+  PER_BOX = {m: pairVal(D.menuNotes, 'madeleines-per-gift-set').Number || 6, c: pairVal(D.menuNotes, 'cookies-per-gift-set').Number || 2};
 
   // Schedule: every Monday and Thursday from the launch date; bake and cut-off the day before.
   const hm = (txt, d) => { const m = String(txt || '').match(/(\d{1,2}):(\d{2})/); return m ? [+m[1], +m[2]] : d; };
@@ -296,10 +297,7 @@ function buildModel(raw) {
   const noFlavour = {item: 'No flavour chosen', kind: 'Madeleine', missing: true, paid: 0, unpaid: 0};
   const noStyle = {item: styles.length ? 'No style chosen' : 'Cookie', kind: 'Cookie', missing: styles.length > 0, paid: 0, unpaid: 0};
   mine.forEach((o) => {
-    const col = isPaid(o) ? 'paid' : 'unpaid', qty = Number(o.Qty) || 0, item = String(o.Item || '');
-    const mPer = (item.match(/(\d+)\s*madeleines?/i) || [])[1], cPer = (item.match(/(\d+)\s*cookies?/i) || [])[1];
-    const madeExp = mPer ? qty * +mPer : (!cPer && /madeleine/i.test(item) ? qty : 0);
-    const cookieExp = cPer ? qty * +cPer : (!mPer && /cookie/i.test(item) ? qty : 0);
+    const col = isPaid(o) ? 'paid' : 'unpaid', exp = expectedPieces(o), madeExp = exp.m, cookieExp = exp.c;
     let chosenM = 0; madeRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenM += v; });
     let chosenC = 0; cookieRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenC += v; });
     noFlavour[col] += Math.max(0, madeExp - chosenM);
@@ -381,12 +379,21 @@ const V = {
   'cash.total': (m) => fmt(m.cash.total, 'thb'), 'cash.make': (m) => fmt(m.cash.make, 'thb'), 'cash.scb': (m) => fmt(m.cash.scb, 'thb'), 'cash.opening': (m) => fmt(m.cash.opening, 'thb'),
   'budget.used': (m) => fmt(m.budget.used, 'pct'), 'budget.left': (m) => fmt(m.budget.left, 'thb'), 'budget.total': (m) => fmt(m.budget.total, 'thb'), 'budget.spent': (m) => fmt(m.budget.spent, 'thb'),
 };
+// How many madeleines and cookies one order line should hold.
+// Item names like "Gift set (6 madeleines + 2 cookies)" say it; a box or set without numbers uses the
+// Menu tab's "Madeleines / Cookies per gift set"; a bag of single pieces has no fixed count.
+let PER_BOX = {m: 6, c: 2};
+function expectedPieces(o) {
+  const item = String(o.Item || ''), isBox = /box|set/i.test(item) && !/single/i.test(item);
+  const qty = Number(o.Qty) || (isBox ? 1 : 0);
+  const mPer = (item.match(/(\d+)\s*madeleines?/i) || [])[1], cPer = (item.match(/(\d+)\s*cookies?/i) || [])[1];
+  if (mPer || cPer) return {m: mPer ? qty * +mPer : 0, c: cPer ? qty * +cPer : 0};
+  if (isBox) return {m: qty * PER_BOX.m, c: qty * PER_BOX.c};
+  return {m: /madeleine/i.test(item) && !/cookie/i.test(item) ? qty : 0, c: /cookie/i.test(item) && !/madeleine/i.test(item) ? qty : 0};
+}
 // What goes into one order line: madeleines by flavour and cookies by style, plus any not chosen yet.
 function piecesCell(o) {
-  const qty = Number(o.Qty) || 0, item = String(o.Item || '');
-  const mPer = (item.match(/(\d+)\s*madeleines?/i) || [])[1], cPer = (item.match(/(\d+)\s*cookies?/i) || [])[1];
-  const madeExp = mPer ? qty * +mPer : (!cPer && /madeleine/i.test(item) ? qty : 0);
-  const cookieExp = cPer ? qty * +cPer : (!mPer && /cookie/i.test(item) ? qty : 0);
+  const exp = expectedPieces(o), madeExp = exp.m, cookieExp = exp.c;
   const part = (re, expected, total) => {
     const got = Object.keys(o).filter((k) => re.test(k) && Number(o[k]) > 0).map((k) => [k.replace(/^(Madeleine|Cookie)\s+/i, ''), Number(o[k])]);
     const chosen = got.reduce((a, g) => a + g[1], 0), need = Math.max(expected, total || 0, chosen);

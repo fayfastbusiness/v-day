@@ -12,6 +12,7 @@ the link: no claude.ai account and no access to the sheet files. It never change
 3. **Code.gs**: select everything in the editor, delete it, and paste the contents of `Code.gs`.
 4. **Index.html**: click **+** next to *Files* → **HTML**, name it exactly `Index` (the editor adds
    `.html`), delete what is there, and paste the contents of `Index.html`.
+4b. **Order.html**: click **+** next to *Files* → **HTML**, name it exactly `Order`, and paste the contents of `Order.html`.
 5. **Switch on fast loading**: in the left sidebar, click **+** next to **Services**, choose
    **Google Sheets API**, keep the identifier `Sheets`, and click **Add**. (Without it the dashboard
    still works, but loads much more slowly and shows "basic mode".)
@@ -31,7 +32,20 @@ the link: no claude.ai account and no access to the sheet files. It never change
     reads the sheets in the background every 5 minutes and the page opens with numbers already in it.
     Do this once (and again only if you change `SNAPSHOT_MINUTES`).
 
+## Order entry (phone)
+
+The order page is the same link with `?page=order` at the end, for example
+`https://script.google.com/macros/s/…/exec?page=order`. Staff can also tap **+ New order** on the
+dashboard. Add it to the phone's home screen (Safari: Share → Add to Home Screen).
+
+- Each box or bag becomes one row on the Orders tab, all with the same Order ID (ship day + number,
+  e.g. `0303`). Only the typing columns are filled; the sheet's formula columns are never touched.
+- Delivery fee, address and notes go on the first row of the order.
+- Set `ORDER_PIN` (top of Code.gs) so only staff can add orders.
+
 ## Optional settings (top of Code.gs)
+
+- `ORDER_PIN: ''`: a PIN staff type once per browser session before saving orders (for example `'2580'`).
 
 - `PASSCODE: ''`: put a word between the quotes (for example `'jollies2026'`) to make viewers type
   it once per browser session.
