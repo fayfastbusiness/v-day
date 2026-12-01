@@ -98,13 +98,13 @@
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Departments">
-    <button class="tab" role="tab" data-tab="overview" aria-selected="true">Overview</button>
-    <button class="tab" role="tab" data-tab="operations" aria-selected="false">Operations</button>
+    <button class="tab" role="tab" data-tab="operations" aria-selected="true">Operations</button>
+    <button class="tab" role="tab" data-tab="overview" aria-selected="false">Overview</button>
     <button class="tab" role="tab" data-tab="marketing" aria-selected="false">Marketing</button>
     <button class="tab" role="tab" data-tab="finance" aria-selected="false">Finance</button>
   </nav>
 
-  <section id="overview">
+  <section id="overview" hidden>
     <div class="grid">
       <div class="card"><div class="dept">Operations</div><div class="label">Pieces to bake (paid)</div><div class="big" data-v="batch.piecesPaid">—</div><div class="note">ships <b data-v="next.ship">—</b> · bake <b data-v="next.bake">—</b></div></div>
       <div class="card"><div class="dept">Operations</div><div class="label">Revenue confirmed, next batch</div><div class="big" data-v="batch.revenue">—</div><div class="note"><b data-v="batch.unpaidValue">—</b> still to collect</div></div>
@@ -114,7 +114,7 @@
     <div class="card"><div class="head"><h2>Needs attention</h2><span class="sub">Checked against the sheets on every load</span></div><ul class="alerts" id="alerts"><li class="loading">Loading…</li></ul></div>
   </section>
 
-  <section id="operations" hidden>
+  <section id="operations">
     <div class="grid2">
       <div class="card"><h2>Next batch</h2>
         <dl class="kv">
@@ -135,12 +135,12 @@
         <p class="note"><b data-v="batch.madeleines">—</b> madeleines and <b data-v="batch.cookies">—</b> cookies, still to choose: <b data-v="batch.noFlavour">—</b> madeleine flavours and <b data-v="batch.noStyle">—</b> cookie styles.</p>
       </div>
     </div>
+    <div class="card"><div class="head"><h2>Orders: who gets what</h2><select id="orderFilter" aria-label="Which orders"></select></div>
+      <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Payment</th><th>Production</th><th class="n">Total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before</span></div>
       <div class="scroll"><table><thead><tr><th>Ship date</th><th>Bake &amp; pack</th><th>Order cut-off</th><th>Orders</th><th class="n">Orders in</th><th class="n">Paid</th><th class="n">Unpaid</th></tr></thead><tbody id="schedule"></tbody></table></div></div>
-    <div class="card"><div class="head"><h2>All orders by ship date</h2><span class="sub">Customer details are not shown</span></div>
+    <div class="card"><div class="head"><h2>All orders by ship date</h2><span class="sub">Totals per batch</span></div>
       <div class="scroll"><table><thead><tr><th>Ship date</th><th class="n">Orders</th><th class="n">Paid</th><th class="n">Unpaid</th><th class="n">Paid revenue (THB)</th><th class="n">Flavour mix to fix</th></tr></thead><tbody id="batches"></tbody></table></div></div>
-    <div class="card"><div class="head"><h2>Order lines</h2><select id="orderFilter" aria-label="Which orders"></select></div>
-      <div class="scroll"><table><thead><tr><th>Order</th><th>Ordered</th><th>Item</th><th class="n">Qty</th><th class="n">Total (THB)</th><th>Delivery</th><th>Ships</th><th>Payment</th><th>Production</th><th>Flavour check</th></tr></thead><tbody id="orders"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Purchase list</h2><span class="sub">Est. <b data-v="buy.cost">—</b> for <b data-v="buy.items">—</b> items</span></div>
       <div class="scroll"><table><thead><tr><th>Item</th><th>Supplier</th><th>Status</th><th class="n">Packs</th><th class="n">Est. THB</th><th>Order by</th></tr></thead><tbody id="purchase"></tbody></table></div>
       <p class="note">Only items that are visible on the Inventory tab are listed.</p></div>
@@ -381,6 +381,29 @@ const V = {
   'cash.total': (m) => fmt(m.cash.total, 'thb'), 'cash.make': (m) => fmt(m.cash.make, 'thb'), 'cash.scb': (m) => fmt(m.cash.scb, 'thb'), 'cash.opening': (m) => fmt(m.cash.opening, 'thb'),
   'budget.used': (m) => fmt(m.budget.used, 'pct'), 'budget.left': (m) => fmt(m.budget.left, 'thb'), 'budget.total': (m) => fmt(m.budget.total, 'thb'), 'budget.spent': (m) => fmt(m.budget.spent, 'thb'),
 };
+// What goes into one order line: madeleines by flavour and cookies by style, plus any not chosen yet.
+function piecesCell(o) {
+  const qty = Number(o.Qty) || 0, item = String(o.Item || '');
+  const mPer = (item.match(/(\d+)\s*madeleines?/i) || [])[1], cPer = (item.match(/(\d+)\s*cookies?/i) || [])[1];
+  const madeExp = mPer ? qty * +mPer : (!cPer && /madeleine/i.test(item) ? qty : 0);
+  const cookieExp = cPer ? qty * +cPer : (!mPer && /cookie/i.test(item) ? qty : 0);
+  const part = (re, expected, total) => {
+    const got = Object.keys(o).filter((k) => re.test(k) && Number(o[k]) > 0).map((k) => [k.replace(/^(Madeleine|Cookie)\s+/i, ''), Number(o[k])]);
+    const chosen = got.reduce((a, g) => a + g[1], 0), need = Math.max(expected, total || 0, chosen);
+    return {got, missing: Math.max(0, need - chosen), need};
+  };
+  const m = part(/^madeleine\s+/i, madeExp), c = part(/^cookie\s+/i, cookieExp, Number(o.Cookie) || 0);
+  const box = el('div');
+  [['Madeleine', m], ['Cookie', c]].forEach(([name, p]) => {
+    if (!p.need) return;
+    const line = el('div', null, 'note');
+    line.append(el('b', name + ' ' + p.need + ': '), document.createTextNode(p.got.map((g) => g[0] + ' ' + g[1]).join(' · ') || ''));
+    if (p.missing) { line.append(document.createTextNode(p.got.length ? ' · ' : '')); line.append(pill(p.missing + ' not chosen', 'warn')); }
+    box.append(line);
+  });
+  if (!box.childNodes.length) box.append(el('span', '—', 'note'));
+  return box;
+}
 function fillTable(id, rows, cols, emptyText) {
   const tb = document.getElementById(id);
   if (!rows.length) { const tr = el('tr'); const td = el('td', emptyText, 'empty'); td.colSpan = cols; tr.append(td); tb.replaceChildren(tr); return; }
@@ -472,9 +495,8 @@ function render() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const list = m.D.orders.filter((o) => orderView === 'all' || (orderView === 'upcoming' ? (parseDate(o['FINAL ship date']) || today) >= today : o['FINAL ship date'] === orderView))
     .sort((a, b) => ((parseDate(a['FINAL ship date']) || 0) - (parseDate(b['FINAL ship date']) || 0)) || String(a['Order ID']).localeCompare(String(b['Order ID'])));
-  fillTable('orders', list.map((o) => { const fc = o['Flavour check'] || '';
-    return [o['Order ID'], o['Order date & time'], o.Item, [fmt(o.Qty, 'int'), 'n'], [fmt(o['Total price (THB)'], 'int'), 'n'], o['Delivery method'], o['FINAL ship date'],
-      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), pill(fc || '—', /^ok$/i.test(fc) || /no flavours/i.test(fc) ? 'ok' : fc ? 'warn' : '')]; }), 10, 'No orders for this choice.');
+  fillTable('orders', list.map((o) => [o['Order ID'], o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—',
+      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [fmt(o['Total price (THB)'], 'int'), 'n']]), 10, 'No orders for this choice.');
 
   fillTable('purchase', m.purchase.map((r) => [r['Ingredient / packaging'], r.Supplier, pill(r.Status, tone(r.Status)), [fmt(r['Packs to buy'], 'int'), 'n'], [fmt(r['Est. cost (THB)'], 'int'), 'n'], r['Order by']]), 6, 'Nothing to buy right now.');
   fillTable('menu', m.D.menu.map((r) => [r.Product, [fmt(r['Price (THB)'], 'int'), 'n'], [fmt(r['Est. cost incl. packaging (THB)']), 'n'], [fmt(r['Profit per unit (THB)']), 'n'], [fmt(r['Margin %'], 'pct'), 'n'], [fmt(r['Max units per batch'], 'int'), 'n'], r.Notes || '']), 7, 'No products on the Menu tab.');
