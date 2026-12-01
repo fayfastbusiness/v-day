@@ -24,7 +24,8 @@ const CONFIG = {
   SNAPSHOT_MINUTES: 5,
   // When the prepared numbers are older than this many seconds, the open page quietly reads the
   // sheets again and swaps in the newest numbers. 0 = never (show the prepared numbers only).
-  FRESHEN_AFTER_SECONDS: 60,
+  // 300 matches SNAPSHOT_MINUTES = 5, so most opens need no read at all.
+  FRESHEN_AFTER_SECONDS: 300,
   // Reload an open dashboard every this many minutes. 0 = only on open or "Reload now".
   REFRESH_MINUTES: 0,
   // PIN staff type once (per browser session) before they can add orders from the order page.
@@ -91,14 +92,13 @@ function getDashboardData(passcode, fresh) {
     if (snap) return snap;
   }
   const res = readAll_();
-  if (!Object.keys(res.errors).length) saveSnapshot_(res);
+  saveSnapshot_(res); // kept even if one tab failed, so the next open is still instant
   return res;
 }
 
 /** Background job (time trigger): read the sheets and keep the result ready. */
 function refreshSnapshot() {
-  const res = readAll_();
-  if (!Object.keys(res.errors).length) saveSnapshot_(res);
+  saveSnapshot_(readAll_());
 }
 
 /** Run this once from the editor (select it, then Run). Safe to run again after changing SNAPSHOT_MINUTES. */
