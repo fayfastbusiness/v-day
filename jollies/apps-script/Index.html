@@ -262,7 +262,9 @@ function buildModel(raw) {
     summary: pairRows(g('fin_summary')),
     budget: tableRows(g('fin_budget'), 'Category', {num: ['Budget', 'Actual Spent', 'Remaining', '% Used']}),
     make: tableRows(g('fin_tx_make'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']}),
-    scb: tableRows(g('fin_tx_scb'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']}),
+    // SCB = rows typed in columns A-F plus paid orders copied in automatically (columns H-K).
+    scb: tableRows(g('fin_tx_scb'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']})
+      .concat(tableRows(g('fin_tx_scb_auto'), 'Date', {rename: {'Date (order)': 'Date'}, num: ['Cash In (+)', 'Cash Out (–)']})),
   };
   const pairVal = (rows, prefix) => (rows.find((r) => r.Key.startsWith(prefix)) || {});
   PER_BOX = {m: pairVal(D.menuNotes, 'madeleines-per-gift-set').Number || 6, c: pairVal(D.menuNotes, 'cookies-per-gift-set').Number || 2};
