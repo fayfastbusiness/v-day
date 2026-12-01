@@ -136,7 +136,7 @@
       </div>
     </div>
     <div class="card"><div class="head"><h2>Orders: who gets what</h2><select id="orderFilter" aria-label="Which orders"></select></div>
-      <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Payment</th><th>Production</th><th class="n">Total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
+      <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Address</th><th>Payment</th><th>Production</th><th class="n">Total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before</span></div>
       <div class="scroll"><table><thead><tr><th>Ship date</th><th>Bake &amp; pack</th><th>Order cut-off</th><th>Orders</th><th class="n">Orders in</th><th class="n">Paid</th><th class="n">Unpaid</th></tr></thead><tbody id="schedule"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>All orders by ship date</h2><span class="sub">Totals per batch</span></div>
@@ -504,8 +504,8 @@ function render() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const list = m.D.orders.filter((o) => orderView === 'all' || (orderView === 'upcoming' ? (parseDate(o['FINAL ship date']) || today) >= today : o['FINAL ship date'] === orderView))
     .sort((a, b) => ((parseDate(a['FINAL ship date']) || 0) - (parseDate(b['FINAL ship date']) || 0)) || String(a['Order ID']).localeCompare(String(b['Order ID'])));
-  fillTable('orders', list.map((o) => [o['Order ID'], o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—',
-      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [fmt(o['Total price (THB)'], 'int'), 'n']]), 10, 'No orders for this choice.');
+  fillTable('orders', list.map((o) => [o['Order ID'], o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—', o.Address || '—',
+      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [fmt(o['Total price (THB)'], 'int'), 'n']]), 11, 'No orders for this choice.');
 
   fillTable('purchase', m.purchase.map((r) => [r['Ingredient / packaging'], r.Supplier, pill(r.Status, tone(r.Status)), [fmt(r['Packs to buy'], 'int'), 'n'], [fmt(r['Est. cost (THB)'], 'int'), 'n'], r['Order by']]), 6, 'Nothing to buy right now.');
   fillTable('menu', m.D.menu.map((r) => [r.Product, [fmt(r['Price (THB)'], 'int'), 'n'], [fmt(r['Est. cost incl. packaging (THB)']), 'n'], [fmt(r['Profit per unit (THB)']), 'n'], [fmt(r['Margin %'], 'pct'), 'n'], [fmt(r['Max units per batch'], 'int'), 'n'], r.Notes || '']), 7, 'No products on the Menu tab.');

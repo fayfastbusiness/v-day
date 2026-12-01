@@ -36,8 +36,8 @@ const CONFIG = {
 // Which cells to read. Hidden rows and columns are always left out.
 const SOURCES = {
   ops_settings: { file: 'OPS', range: 'Settings!A3:B10' },
-  // Customer name is shown; contacts, addresses and tracking numbers are not.
-  ops_orders: { file: 'OPS', range: 'Orders!A4:AH504', dropColumns: ['LINE / phone', 'Address', 'Tracking no.'] },
+  // Customer name and delivery address are shown; phone / LINE and tracking numbers are not.
+  ops_orders: { file: 'OPS', range: 'Orders!A4:AH504', dropColumns: ['LINE / phone', 'Tracking no.'] },
   ops_menu: { file: 'OPS', range: 'Menu!A3:H40' },
   menu_notes: { file: 'OPS', range: 'Menu!A8:B40' },
   ops_recipes: { file: 'OPS', range: 'Recipes!A4:E300' },
