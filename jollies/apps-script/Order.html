@@ -98,7 +98,7 @@
     <div class="card">
       <h2>การชำระเงิน</h2>
       <div class="chips" id="payment"></div>
-      <label class="check" id="discountRow" hidden><input type="checkbox" id="discount"><span id="discountLabel">ส่วนลดพิเศษ</span></label>
+      <label class="field" id="discountRow" hidden>ส่วนลด (%)<input id="discount" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0"></label>
       <label class="field">หมายเหตุ<textarea id="notes"></textarea></label>
     </div>
     <div id="saveErr" class="err" hidden></div>
@@ -183,7 +183,8 @@ function lineTotal(ln) {
 }
 function renderTotal() {
   let items = lines.reduce((a, ln) => a + lineTotal(ln), 0);
-  if ($('discount').checked) items *= (1 - F.discount);
+  const pct = Math.max(0, Math.min(100, Number($('discount').value) || 0));
+  items *= (1 - pct / 100);
   $('total').textContent = baht(items + (Number($('fee').value) || 0));
 }
 function renderAll() {
@@ -200,7 +201,7 @@ function start() {
     F = f; $('loading').hidden = true; $('form').hidden = false; $('bar').hidden = false;
     let savedPin = ''; try { savedPin = sessionStorage.getItem('jb-order-pin') || ''; } catch (e) {}
     $('pinCard').hidden = !PIN_REQUIRED || !!savedPin; $('pin').value = savedPin;
-    if (F.hasDiscount && F.discount) { $('discountRow').hidden = false; $('discountLabel').textContent = 'ส่วนลดพิเศษ ' + Math.round(F.discount * 100) + '%'; }
+    if (F.hasDiscount) $('discountRow').hidden = false;
     delivery = F.deliveries[0] || ''; payment = F.payments[0] || ''; ship = '';
     lines = [newLine()]; renderAll();
   }).withFailureHandler((e) => { $('loading').hidden = true; $('loadErr').hidden = false; $('loadErr').textContent = 'โหลดเมนูไม่ได้: ' + (e && e.message ? e.message : e); }).getOrderForm();
@@ -208,13 +209,13 @@ function start() {
 
 $('addLine').onclick = () => { lines.push(newLine()); renderAll(); window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}); };
 $('fee').oninput = renderTotal;
-$('discount').onchange = renderTotal;
+$('discount').oninput = renderTotal;
 $('save').onclick = () => {
   $('saveErr').hidden = true;
   if (!$('customer').value.trim()) { $('saveErr').hidden = false; $('saveErr').textContent = 'กรุณาใส่ชื่อลูกค้า'; $('customer').focus(); return; }
   const order = {
     customer: $('customer').value, contact: $('contact').value, address: $('address').value, notes: $('notes').value,
-    delivery, payment, fee: Number($('fee').value) || 0, discount: $('discount').checked, shipDate: ship,
+    delivery, payment, fee: Number($('fee').value) || 0, discount: Number($('discount').value) || 0, shipDate: ship,
     lines: lines.map((ln) => ({item: ln.item, pieces: ln.pieces})),
   };
   $('save').disabled = true; $('save').textContent = 'กำลังบันทึก…';
@@ -237,7 +238,7 @@ $('save').onclick = () => {
 };
 $('again').onclick = () => {
   ['customer', 'contact', 'address', 'notes'].forEach((id) => { $(id).value = ''; });
-  $('fee').value = 0; $('discount').checked = false;
+  $('fee').value = 0; $('discount').value = '';
   delivery = F.deliveries[0] || ''; payment = F.payments[0] || ''; ship = ''; lines = [newLine()];
   $('done').hidden = true; $('form').hidden = false; $('bar').hidden = false; renderAll(); window.scrollTo(0, 0);
 };

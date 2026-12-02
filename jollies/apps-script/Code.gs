@@ -331,8 +331,7 @@ function getOrderForm() {
     perBox: { m: num_(value(/madeleines per gift set/i)) || 6, c: num_(value(/cookies per gift set/i)) || 2 },
     minBag: num_(value(/minimum pieces/i)) || 2,
     piecePrice: { m: num_(value(/single madeleine/i)), c: num_(value(/single cookie/i)) },
-    discount: num_(value(/special discount/i)) / 100,
-    hasDiscount: o.head.some(function (h) { return /^special discount/i.test(h); }),
+    hasDiscount: o.head.some(function (h) { return /^(special )?discount/i.test(h); }),
     deliveries: dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.delivery)), ['Pickup', 'Grab Express', 'Thai Post', 'Other courier']),
     payments: payments.filter(function (p) { return !/refund|cancel/i.test(p); }),
     ships: shipDates_(o.book, 6),
@@ -364,7 +363,7 @@ function addOrder(pin, order) {
 
     const now = new Date();
     const override = order.shipDate ? Utilities.parseDate(order.shipDate, tz, 'yyyy-MM-dd') : '';
-    const discountCol = o.head.findIndex(function (h) { return /^special discount/i.test(h); }) + 1;
+    const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); }) + 1;
     lines.forEach(function (line, k) {
       const row = free[k];
       const put = function (h, v) { const c = typeof h === 'number' ? h : col(h); if (c) sheet.getRange(row, c).setValue(v); };
@@ -375,7 +374,9 @@ function addOrder(pin, order) {
       Object.keys(line.pieces || {}).forEach(function (name) { const v = Number(line.pieces[name]) || 0; if (col(name)) put(name, v > 0 ? v : ''); });
       put(H.delivery, order.delivery || '');
       put(H.fee, k === 0 ? (Number(order.fee) || 0) : 0);
-      if (discountCol) put(discountCol, !!order.discount);
+      // Discount (%) column: a number such as 10 means 10% off this row's items.
+      const pct = Math.max(0, Math.min(100, Number(order.discount) || 0));
+      if (discountCol) put(discountCol, pct > 0 ? pct : '');
       put(H.override, override);
       put(H.payment, order.payment || 'Unpaid');
       put(H.production, 'Pending');
