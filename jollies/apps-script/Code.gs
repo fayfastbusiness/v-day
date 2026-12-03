@@ -31,6 +31,9 @@ const CONFIG = {
   // PIN staff type once (per browser session) before they can add orders from the order page.
   // Leave '' to let anyone with the link add orders (not recommended).
   ORDER_PIN: '',
+  // Most pieces (madeleines + cookies) one bag of single pieces may hold on the order pages,
+  // unless the Menu tab has a "Maximum pieces per single-pieces bag" row.
+  MAX_BAG_PIECES: 5,
 };
 
 // Which cells to read. Hidden rows and columns are always left out.
@@ -344,6 +347,7 @@ function getOrderForm() {
     cookies: o.head.filter(function (h) { return /^Cookie\s+/i.test(h); }),
     perBox: { m: num_(value(/madeleines per gift set/i)) || 6, c: num_(value(/cookies per gift set/i)) || 2 },
     minBag: num_(value(/minimum pieces/i)) || 2,
+    maxBag: num_(value(/maximum pieces/i)) || CONFIG.MAX_BAG_PIECES,
     piecePrice: { m: num_(value(/single madeleine/i)), c: num_(value(/single cookie/i)) },
     hasDiscount: o.head.some(function (h) { return /^(special )?discount/i.test(h); }),
     deliveries: dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.delivery)), ['Pickup', 'Grab Express', 'Thai Post', 'Other courier']),

@@ -43,6 +43,7 @@
   .stepper { display: flex; align-items: center; gap: 4px; }
   .stepper button { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 22px; line-height: 1; cursor: pointer; }
   .stepper button.plus { background: var(--accent-soft); border-color: transparent; }
+  .stepper button:disabled { opacity: .3; cursor: default; }
   .stepper output { min-width: 30px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
   .status { font-size: 13px; border-radius: 10px; padding: 6px 10px; }
   .qty { border-top: 1px solid var(--line); padding-top: 10px; font-weight: 600; }
@@ -149,18 +150,33 @@ function lineStatus(ln) {
   const info = itemOf(ln.item);
   const m = F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0), c = F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0);
   if (info.kind === 'box') { const ok = m === F.perBox.m && c === F.perBox.c; return {ok, text: 'มาเดอลีน ' + m + '/' + F.perBox.m + ' · คุกกี้ ' + c + '/' + F.perBox.c + (ok ? ' ✓' : '')}; }
-  const ok = m + c >= F.minBag; return {ok, text: 'รวม ' + (m + c) + ' ชิ้น' + (ok ? ' ✓' : ' (ขั้นต่ำ ' + F.minBag + ' ชิ้น)')};
+  const ok = m + c >= F.minBag && m + c <= F.maxBag;
+  return {ok, text: 'รวม ' + (m + c) + '/' + F.maxBag + ' ชิ้น' + (ok ? ' ✓' : m + c < F.minBag ? ' (ขั้นต่ำ ' + F.minBag + ' ชิ้น)' : ' (เกิน ' + F.maxBag + ' ชิ้น)')};
+}
+// The most this flavour can go up to: a box holds perBox.m madeleines and perBox.c cookies,
+// a bag of single pieces holds up to maxBag pieces in total.
+function maxFor(ln, name) {
+  const sum = (names) => names.reduce((a, n) => a + (ln.pieces[n] || 0), 0), own = ln.pieces[name] || 0;
+  if (itemOf(ln.item).kind === 'box') {
+    const isM = F.madeleines.includes(name);
+    return own + Math.max(0, (isM ? F.perBox.m : F.perBox.c) - sum(isM ? F.madeleines : F.cookies));
+  }
+  return own + Math.max(0, F.maxBag - sum(F.madeleines) - sum(F.cookies));
 }
 // A − n + control. Pressing it changes the number in place, so the page does not jump.
-function stepper(value, label, onChange, min) {
+// max() gives the current limit; refresh() greys out + when the limit is reached.
+function stepper(value, label, onChange, min, max) {
   const st = el('div', null, 'stepper');
   const minus = el('button', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'ลด ' + label);
   const out = el('output', String(value));
   const plus = el('button', '+', 'plus'); plus.type = 'button'; plus.setAttribute('aria-label', 'เพิ่ม ' + label);
-  const set = (v) => { v = Math.max(min || 0, v); out.textContent = String(v); onChange(v); };
-  minus.onclick = () => set(Number(out.textContent) - 1);
-  plus.onclick = () => set(Number(out.textContent) + 1);
+  const now = () => Number(out.textContent);
+  const set = (v) => { v = Math.max(min || 0, v); if (max) v = Math.min(v, Math.max(now(), max())); out.textContent = String(v); onChange(v); st.refresh(); };
+  minus.onclick = () => set(now() - 1);
+  plus.onclick = () => set(now() + 1);
   st.append(minus, out, plus);
+  st.refresh = () => { plus.disabled = !!max && now() >= max(); minus.disabled = now() <= (min || 0); };
+  st.refresh();
   return st;
 }
 function renderLines() {
@@ -174,16 +190,16 @@ function renderLines() {
     const kinds = el('div', null, 'chips');
     chips(kinds, F.items.map((i) => ({value: i.name, label: i.name})), ln.item, (v) => { ln.item = v; keepScroll(renderAll); });
     card.append(kinds);
-    const status = el('div', null, 'status');
-    const showStatus = () => { const st = lineStatus(ln); status.textContent = st.text; status.className = 'status ' + (st.ok ? 'ok' : 'warn'); };
+    const status = el('div', null, 'status'), steps = [];
+    const showStatus = () => { const st = lineStatus(ln); status.textContent = st.text; status.className = 'status ' + (st.ok ? 'ok' : 'warn'); steps.forEach((x) => x.refresh()); };
     ['มาเดอลีน', 'คุกกี้'].forEach((title, g) => {
       const names = g === 0 ? F.madeleines : F.cookies;
       if (!names.length) return;
       card.append(el('div', title, 'group'));
       names.forEach((name) => {
         const row = el('div', null, 'step'); row.append(el('span', short(name)));
-        row.append(stepper(ln.pieces[name] || 0, short(name), (v) => { ln.pieces[name] = v; showStatus(); renderTotal(); }));
-        card.append(row);
+        const st = stepper(ln.pieces[name] || 0, short(name), (v) => { ln.pieces[name] = v; showStatus(); renderTotal(); }, 0, () => maxFor(ln, name));
+        steps.push(st); row.append(st); card.append(row);
       });
     });
     showStatus();
@@ -231,7 +247,12 @@ function start() {
   }).withFailureHandler((e) => { $('loading').hidden = true; $('loadErr').hidden = false; $('loadErr').textContent = 'โหลดเมนูไม่ได้: ' + (e && e.message ? e.message : e); }).getOrderForm();
 }
 
-$('addLine').onclick = () => { lines.push(newLine()); renderAll(); window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}); };
+// Add a box or bag and bring its card to the top of the screen (not the bottom of the page).
+$('addLine').onclick = () => {
+  lines.push(newLine()); keepScroll(renderAll);
+  const cards = $('lines').children, last = cards[cards.length - 1];
+  if (last) window.scrollTo({top: last.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth'});
+};
 $('fee').oninput = renderTotal;
 $('shipOther').onchange = () => { if ($('shipOther').value) { ship = $('shipOther').value; keepScroll(renderAll); } };
 $('discount').oninput = renderTotal;
