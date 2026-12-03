@@ -60,13 +60,26 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.page === 'order') {
     const form = HtmlService.createTemplateFromFile('Order');
     form.dashboardUrl = ScriptApp.getService().getUrl();
+    form.editUrl = ScriptApp.getService().getUrl() + '?page=edit';
     form.pinRequired = CONFIG.ORDER_PIN !== '';
     return form.evaluate()
       .setTitle('Jollies · New order')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
   }
+  // The order-editing page: <web app link>?page=edit (optionally &key=<Order ID>|<ship date>)
+  if (e && e.parameter && e.parameter.page === 'edit') {
+    const ed = HtmlService.createTemplateFromFile('Edit');
+    ed.dashboardUrl = ScriptApp.getService().getUrl();
+    ed.orderUrl = ScriptApp.getService().getUrl() + '?page=order';
+    ed.pinRequired = CONFIG.ORDER_PIN !== '';
+    ed.startKey = String(e.parameter.key || '');
+    return ed.evaluate()
+      .setTitle('Jollies · Edit orders')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+  }
   const page = HtmlService.createTemplateFromFile('Index');
   page.orderUrl = ScriptApp.getService().getUrl() + '?page=order';
+  page.editUrl = ScriptApp.getService().getUrl() + '?page=edit';
   page.refreshMinutes = CONFIG.REFRESH_MINUTES;
   page.freshenAfter = CONFIG.FRESHEN_AFTER_SECONDS;
   page.needsPasscode = CONFIG.PASSCODE !== '';
@@ -249,6 +262,7 @@ const H = {
   item: 'Item', delivery: 'Delivery method', fee: 'Delivery fee (THB)', override: 'Ship date override',
   ship: 'FINAL ship date', payment: 'Payment status', production: 'Production status',
   address: 'Address', notes: 'Notes / issue', total: 'Order total (THB)', check: 'Flavour check',
+  tracking: 'Tracking no.', auto: 'Auto ship date',
 };
 
 function ordersSheet_() {
@@ -334,6 +348,8 @@ function getOrderForm() {
     hasDiscount: o.head.some(function (h) { return /^(special )?discount/i.test(h); }),
     deliveries: dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.delivery)), ['Pickup', 'Grab Express', 'Thai Post', 'Other courier']),
     payments: payments.filter(function (p) { return !/refund|cancel/i.test(p); }),
+    paymentsAll: payments,
+    productions: dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.production)), ['Pending', 'Baked', 'Packed', 'Shipped', 'Delivered', 'Issue']),
     ships: shipDates_(o.book, 6),
   };
 }
@@ -400,6 +416,124 @@ function addOrder(pin, order) {
     const total = col(H.total) ? sheet.getRange(free[0], col(H.total)).getDisplayValue() : '';
     const checks = col(H.check) ? free.map(function (row) { return sheet.getRange(row, col(H.check)).getDisplayValue(); }) : [];
     return { ok: true, id: id, ship: shipText, total: total, checks: checks, rows: free };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message ? e.message : e) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+/* =============================== Order editing =============================== */
+
+/** Every order on the Orders tab, grouped by Order ID + FINAL ship date (one entry per order). */
+function listOrders() {
+  const o = ordersSheet_();
+  const sheet = o.sheet, col = o.col, tz = o.book.getSpreadsheetTimeZone();
+  const first = ORDERS_HEADER_ROW + 1, n = sheet.getMaxRows() - ORDERS_HEADER_ROW, width = o.head.length;
+  const disp = sheet.getRange(first, 1, n, width).getDisplayValues();
+  const overrideVals = col(H.override) ? sheet.getRange(first, col(H.override), n, 1).getValues() : [];
+  const at = function (r, h) { const c = col(h); return c ? clean_(disp[r][c - 1]) : ''; };
+  const pieceCols = o.head.map(function (h, j) { return { h: h, j: j }; }).filter(function (x) { return /^(Madeleine|Cookie)\s+/i.test(x.h); });
+  const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); });
+  const map = {}, list = [];
+  for (let i = 0; i < n; i++) {
+    const id = at(i, H.id);
+    if (!id) continue;
+    const ship = at(i, H.ship), key = id + '|' + ship;
+    let ord = map[key];
+    if (!ord) {
+      const ov = overrideVals[i] && overrideVals[i][0];
+      ord = map[key] = {
+        key: key, id: id, ship: ship, customer: at(i, H.customer), contact: at(i, H.contact),
+        delivery: at(i, H.delivery), fee: at(i, H.fee), address: at(i, H.address), notes: at(i, H.notes),
+        tracking: at(i, H.tracking), payment: at(i, H.payment), production: at(i, H.production),
+        discount: discountCol >= 0 ? clean_(disp[i][discountCol]) : '', total: at(i, H.total),
+        auto: at(i, H.auto), override: ov instanceof Date ? Utilities.formatDate(ov, tz, 'yyyy-MM-dd') : '',
+        ordered: at(i, H.date), lines: [],
+      };
+      list.push(ord);
+    }
+    const pieces = {};
+    pieceCols.forEach(function (x) { const v = Number(disp[i][x.j]) || 0; if (v) pieces[x.h] = v; });
+    ord.lines.push({ row: first + i, item: at(i, H.item), pieces: pieces, check: at(i, H.check) });
+  }
+  return list;
+}
+
+/**
+ * Saves changes to one order. `key` is "<Order ID>|<FINAL ship date>" as listOrders gave it and
+ * `rows` the sheet rows it listed; if someone changed those rows since, nothing is written.
+ * change: {payment, production, shipDate ('' = auto, or yyyy-MM-dd), delivery, fee, address,
+ *          notes, tracking, customer, contact, discount, lines: [{row, item, pieces}]}
+ */
+function updateOrder(pin, key, rows, change) {
+  if (CONFIG.ORDER_PIN !== '' && String(pin || '') !== CONFIG.ORDER_PIN) return { ok: false, needPin: true };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const o = ordersSheet_();
+    const sheet = o.sheet, col = o.col, tz = o.book.getSpreadsheetTimeZone();
+    const parts = String(key).split('|'), id = parts[0], ship = parts.slice(1).join('|');
+    if (!rows || !rows.length) throw new Error('No rows given for this order.');
+    rows.forEach(function (r) {
+      const nowId = clean_(sheet.getRange(r, col(H.id)).getDisplayValue());
+      const nowShip = clean_(sheet.getRange(r, col(H.ship)).getDisplayValue());
+      if (nowId !== id || nowShip !== ship) throw new Error('This order was changed in the sheet since you opened it. Go back to the list and open it again.');
+    });
+    const put = function (r, h, v) { const c = typeof h === 'number' ? h : col(h); if (c && v !== undefined) sheet.getRange(r, c).setValue(v); };
+    const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); }) + 1;
+    const c = change || {};
+    rows.forEach(function (r, k) {
+      // Whole-order fields go on every row of the order.
+      if (c.payment !== undefined) put(r, H.payment, c.payment);
+      if (c.production !== undefined) put(r, H.production, c.production);
+      if (c.delivery !== undefined) put(r, H.delivery, c.delivery);
+      if (c.customer !== undefined) put(r, H.customer, clean_(c.customer));
+      if (c.contact !== undefined) put(r, H.contact, clean_(c.contact));
+      if (c.discount !== undefined && discountCol) { const pct = Math.max(0, Math.min(100, Number(c.discount) || 0)); put(r, discountCol, pct > 0 ? pct : ''); }
+      if (c.shipDate !== undefined) put(r, H.override, c.shipDate ? Utilities.parseDate(c.shipDate, tz, 'yyyy-MM-dd') : '');
+      // Delivery fee, address, notes and tracking live on the order's first row.
+      if (k === 0) {
+        if (c.fee !== undefined) put(r, H.fee, Number(c.fee) || 0);
+        if (c.address !== undefined) put(r, H.address, clean_(c.address));
+        if (c.notes !== undefined) put(r, H.notes, clean_(c.notes));
+        if (c.tracking !== undefined) put(r, H.tracking, clean_(c.tracking));
+      }
+    });
+    (c.lines || []).forEach(function (line) {
+      if (rows.indexOf(line.row) < 0) return; // only rows of this order
+      if (line.item !== undefined) put(line.row, H.item, line.item);
+      Object.keys(line.pieces || {}).forEach(function (name) {
+        if (!/^(Madeleine|Cookie)\s+/i.test(name) || !col(name)) return;
+        const v = Number(line.pieces[name]) || 0;
+        put(line.row, name, v > 0 ? v : '');
+      });
+    });
+    SpreadsheetApp.flush();
+
+    // A new ship date means a new ship day, so the order gets the next Order ID for that day.
+    let newId = id;
+    const shipCell = sheet.getRange(rows[0], col(H.ship));
+    const newShipText = clean_(shipCell.getDisplayValue());
+    if (newShipText !== ship) {
+      const shipVal = shipCell.getValue();
+      const dd = shipVal instanceof Date ? Utilities.formatDate(shipVal, tz, 'dd') : id.slice(0, 2);
+      const first = ORDERS_HEADER_ROW + 1, n = sheet.getMaxRows() - ORDERS_HEADER_ROW;
+      const ids = sheet.getRange(first, col(H.id), n, 1).getDisplayValues().map(function (r) { return r[0]; });
+      const ships = sheet.getRange(first, col(H.ship), n, 1).getDisplayValues().map(function (r) { return clean_(r[0]); });
+      let seq = 0;
+      ids.forEach(function (x, i) {
+        if (rows.indexOf(first + i) >= 0) return;
+        if (x && ships[i] === newShipText && x.indexOf(dd) === 0) seq = Math.max(seq, Number(x.slice(dd.length)) || 0);
+      });
+      newId = dd + ('0' + (seq + 1)).slice(-2);
+      rows.forEach(function (r) { sheet.getRange(r, col(H.id)).setNumberFormat('@').setValue(newId); });
+      SpreadsheetApp.flush();
+    }
+    const total = col(H.total) ? sheet.getRange(rows[0], col(H.total)).getDisplayValue() : '';
+    const checks = col(H.check) ? rows.map(function (r) { return sheet.getRange(r, col(H.check)).getDisplayValue(); }) : [];
+    return { ok: true, id: newId, oldId: id, ship: newShipText, key: newId + '|' + newShipText, total: total, checks: checks };
   } catch (e) {
     return { ok: false, error: String(e && e.message ? e.message : e) };
   } finally {

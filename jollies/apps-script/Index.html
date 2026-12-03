@@ -90,7 +90,7 @@
   <header>
     <div class="top">
       <h1>Jollies Bakery Monitor</h1>
-      <div class="meta"><span id="updated">Loading from Google Sheets…</span><button class="btn" id="reload" type="button">Reload now</button><a class="btn" href="<?= orderUrl ?>" style="text-decoration:none;color:var(--fg);font-weight:600">+ New order</a></div>
+      <div class="meta"><span id="updated">Loading from Google Sheets…</span><button class="btn" id="reload" type="button">Reload now</button><a class="btn" href="<?= editUrl ?>" style="text-decoration:none;color:var(--fg)">Edit orders</a><a class="btn" href="<?= orderUrl ?>" style="text-decoration:none;color:var(--fg);font-weight:600">+ New order</a></div>
     </div>
     <p class="lede">Next batch ships <b data-v="next.ship">—</b> and is baked <b data-v="next.bake">—</b>; orders are <b data-v="next.window">—</b> until <b data-v="next.cutoff">—</b>.
       <b data-v="batch.orders">—</b> orders so far, <b data-v="batch.unpaid">—</b> unpaid. <b data-v="stock.alerts">—</b> stock items need buying, and cash on hand is <b data-v="cash.total">—</b>.</p>
@@ -185,6 +185,7 @@
 </div>
 
 <script>
+var EDIT_URL = '<?= editUrl ?>';
 var REFRESH_MINUTES = Number('<?= refreshMinutes ?>') || 0; // 0 = only when the page is opened or Reload now is pressed
 var NEEDS_PASSCODE = '<?= needsPasscode ?>' === 'true';
 var FRESHEN_AFTER = Number('<?= freshenAfter ?>') || 0; // seconds
@@ -504,7 +505,8 @@ function render() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const list = m.D.orders.filter((o) => orderView === 'all' || (orderView === 'upcoming' ? (parseDate(o['FINAL ship date']) || today) >= today : o['FINAL ship date'] === orderView))
     .sort((a, b) => ((parseDate(a['FINAL ship date']) || 0) - (parseDate(b['FINAL ship date']) || 0)) || String(a['Order ID']).localeCompare(String(b['Order ID'])));
-  fillTable('orders', list.map((o) => [o['Order ID'], o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—', o.Address || '—',
+  const editLink = (o) => { const a = el('a', o['Order ID']); a.href = EDIT_URL + '&key=' + encodeURIComponent(o['Order ID'] + '|' + (o['FINAL ship date'] || '')); a.style.color = 'inherit'; a.title = 'Edit this order'; return a; };
+  fillTable('orders', list.map((o) => [editLink(o), o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—', o.Address || '—',
       pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [fmt(o['Total price (THB)'], 'int'), 'n']]), 11, 'No orders for this choice.');
 
   fillTable('purchase', m.purchase.map((r) => [r['Ingredient / packaging'], r.Supplier, pill(r.Status, tone(r.Status)), [fmt(r['Packs to buy'], 'int'), 'n'], [fmt(r['Est. cost (THB)'], 'int'), 'n'], r['Order by']]), 6, 'Nothing to buy right now.');
