@@ -101,6 +101,7 @@
     <div class="card">
       <h2>สถานะ</h2>
       <div class="muted">การชำระเงิน</div><div class="chips" id="ePayment"></div>
+      <label class="field">วันที่ได้รับเงิน (ถ้าจ่ายทีหลังวันสั่ง)<input id="ePayDate" type="date"></label>
       <div class="muted">การผลิต / จัดส่ง</div><div class="chips" id="eProduction"></div>
     </div>
 
@@ -108,7 +109,6 @@
       <h2>วันส่ง</h2>
       <div class="chips" id="eShip"></div>
       <label class="field">หรือเลือกวันอื่น<input id="eShipOther" type="date"></label>
-      <div class="muted">เปลี่ยนวันส่งแล้ว เลขออเดอร์จะเปลี่ยนตามวันใหม่ (วันที่ + ลำดับ)</div>
     </div>
 
     <div class="card">
@@ -189,7 +189,7 @@ function openOrder(key) {
   if (!cur) { showList(); return; }
   const all = F.madeleines.concat(F.cookies);
   ed = {
-    payment: cur.payment, production: cur.production, shipDate: cur.override, delivery: cur.delivery,
+    payment: cur.payment, payDate: cur.payDate, production: cur.production, shipDate: cur.override, delivery: cur.delivery,
     fee: cur.fee, tracking: cur.tracking, address: cur.address, customer: cur.customer, contact: cur.contact,
     discount: cur.discount, notes: cur.notes,
     lines: cur.lines.map((l) => ({row: l.row, item: l.item, pieces: Object.fromEntries(all.map((n) => [n, l.pieces[n] || 0])), check: l.check})),
@@ -197,7 +197,7 @@ function openOrder(key) {
   $('eFee').value = Number(String(ed.fee).replace(/[^0-9.]/g, '')) || 0;
   $('eTracking').value = ed.tracking; $('eAddress').value = ed.address; $('eCustomer').value = ed.customer;
   $('eContact').value = ed.contact; $('eDiscount').value = Number(String(ed.discount).replace(/[^0-9.]/g, '')) || ''; $('eNotes').value = ed.notes;
-  $('eShipOther').value = '';
+  $('eShipOther').value = ''; $('ePayDate').value = ed.payDate || '';
   $('saved').hidden = true; $('saveErr').hidden = true;
   $('listView').hidden = true; $('editView').hidden = false; $('bar').hidden = false;
   renderEdit(); window.scrollTo(0, 0);
@@ -206,7 +206,13 @@ function renderEdit() {
   $('eTitle').textContent = 'Order ' + cur.id + ' · ' + (cur.customer || '—');
   $('eSub').textContent = 'ส่ง ' + (cur.ship || '—') + ' · ยอดรวม ' + (cur.total ? '฿' + cur.total : '—') + ' · สั่ง ' + (cur.ordered || '—');
   $('barInfo').textContent = 'Order ' + cur.id;
-  chips($('ePayment'), F.paymentsAll.map((p) => ({value: p, label: p})), ed.payment, (v) => { ed.payment = v; keepScroll(renderEdit); });
+  chips($('ePayment'), F.paymentsAll.map((p) => ({value: p, label: p})), ed.payment, (v) => {
+    // Marking an unpaid order Paid fills in today's date as the payment date (it can be changed).
+    if (/^paid$/i.test(v) && !/^paid$/i.test(cur.payment) && !$('ePayDate').value) {
+      const t = new Date(); $('ePayDate').value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+    }
+    ed.payment = v; keepScroll(renderEdit);
+  });
   chips($('eProduction'), F.productions.map((p) => ({value: p, label: p})), ed.production, (v) => { ed.production = v; keepScroll(renderEdit); });
   const ships = [{value: '', label: 'อัตโนมัติ' + (cur.auto ? ' (' + cur.auto.replace(/\s+\d{4}$/, '') + ')' : '')}].concat(F.ships.map((s) => ({value: s.iso, label: s.label})));
   if (ed.shipDate && !ships.some((s) => s.value === ed.shipDate)) ships.push({value: ed.shipDate, label: ed.shipDate});
@@ -302,7 +308,7 @@ $('eShipOther').onchange = () => { if ($('eShipOther').value) { ed.shipDate = $(
 $('save').onclick = () => {
   $('saveErr').hidden = true; $('saved').hidden = true;
   const change = {
-    payment: ed.payment, production: ed.production, shipDate: ed.shipDate, delivery: ed.delivery,
+    payment: ed.payment, payDate: $('ePayDate').value, production: ed.production, shipDate: ed.shipDate, delivery: ed.delivery,
     fee: Number($('eFee').value) || 0, tracking: $('eTracking').value, address: $('eAddress').value,
     customer: $('eCustomer').value, contact: $('eContact').value, discount: Number($('eDiscount').value) || 0, notes: $('eNotes').value,
     lines: ed.lines.map((l) => ({row: l.row, item: l.item, pieces: l.pieces})),

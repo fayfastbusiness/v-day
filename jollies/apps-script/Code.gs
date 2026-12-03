@@ -265,7 +265,7 @@ const H = {
   item: 'Item', delivery: 'Delivery method', fee: 'Delivery fee (THB)', override: 'Ship date override',
   ship: 'FINAL ship date', payment: 'Payment status', production: 'Production status',
   address: 'Address', notes: 'Notes / issue', total: 'Order total (THB)', check: 'Flavour check',
-  tracking: 'Tracking no.', auto: 'Auto ship date',
+  tracking: 'Tracking no.', auto: 'Auto ship date', paydate: 'Payment date',
 };
 
 function ordersSheet_() {
@@ -273,6 +273,9 @@ function ordersSheet_() {
   const sheet = book.getSheetByName('Orders');
   if (!sheet) throw new Error('The Orders tab was not found in [Jollies] Operations.');
   const head = sheet.getRange(ORDERS_HEADER_ROW, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(clean_);
+  // The ID column has been called "Order ID" and "Order ID (Date-Order NO.)": use whichever is there.
+  const idName = head.find(function (h) { return /^order id/i.test(h); });
+  if (idName) H.id = idName;
   const col = function (name) { return head.indexOf(name) + 1; }; // 1-based, 0 when missing
   return { book: book, sheet: sheet, head: head, col: col };
 }
@@ -358,6 +361,21 @@ function getOrderForm() {
   };
 }
 
+/**
+ * The next Order ID: the running number after the highest one on the tab, keeping its letters
+ * and width (J016 -> J017). With no IDs yet it starts at J001.
+ */
+function nextOrderId_(ids) {
+  let prefix = 'J', width = 3, max = 0;
+  ids.forEach(function (x) {
+    const m = String(x || '').trim().match(/^([A-Za-z]*)(\d+)$/);
+    if (!m) return;
+    const v = Number(m[2]);
+    if (v >= max) { max = v; prefix = m[1] || prefix; width = Math.max(3, m[2].length); }
+  });
+  return prefix + String(max + 1).padStart(width, '0');
+}
+
 /** Saves one order (one row per box or bag) into the first empty rows of the Orders tab. */
 function addOrder(pin, order) {
   if (CONFIG.ORDER_PIN !== '' && String(pin || '') !== CONFIG.ORDER_PIN) return { ok: false, needPin: true };
@@ -404,16 +422,10 @@ function addOrder(pin, order) {
     });
     SpreadsheetApp.flush();
 
-    // Order ID = day of the ship date + running number for that ship date, e.g. 0302.
-    const shipCell = sheet.getRange(free[0], col(H.ship));
-    const shipVal = shipCell.getValue();
-    const shipText = shipCell.getDisplayValue();
-    const dd = shipVal instanceof Date ? Utilities.formatDate(shipVal, tz, 'dd') : '00';
+    // Order ID = the next running number (J017 after J016).
+    const shipText = sheet.getRange(free[0], col(H.ship)).getDisplayValue();
     const allIds = sheet.getRange(first, col(H.id), n, 1).getDisplayValues().map(function (r) { return r[0]; });
-    const allShips = sheet.getRange(first, col(H.ship), n, 1).getDisplayValues().map(function (r) { return r[0]; });
-    let seq = 0;
-    allIds.forEach(function (id, i) { if (id && allShips[i] === shipText && id.indexOf(dd) === 0) seq = Math.max(seq, Number(id.slice(dd.length)) || 0); });
-    const id = dd + ('0' + (seq + 1)).slice(-2);
+    const id = nextOrderId_(allIds);
     free.forEach(function (row) { sheet.getRange(row, col(H.id)).setNumberFormat('@').setValue(id); });
     SpreadsheetApp.flush();
 
@@ -437,6 +449,7 @@ function listOrders() {
   const first = ORDERS_HEADER_ROW + 1, n = sheet.getMaxRows() - ORDERS_HEADER_ROW, width = o.head.length;
   const disp = sheet.getRange(first, 1, n, width).getDisplayValues();
   const overrideVals = col(H.override) ? sheet.getRange(first, col(H.override), n, 1).getValues() : [];
+  const payVals = col(H.paydate) ? sheet.getRange(first, col(H.paydate), n, 1).getValues() : [];
   const at = function (r, h) { const c = col(h); return c ? clean_(disp[r][c - 1]) : ''; };
   const pieceCols = o.head.map(function (h, j) { return { h: h, j: j }; }).filter(function (x) { return /^(Madeleine|Cookie)\s+/i.test(x.h); });
   const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); });
@@ -454,6 +467,7 @@ function listOrders() {
         tracking: at(i, H.tracking), payment: at(i, H.payment), production: at(i, H.production),
         discount: discountCol >= 0 ? clean_(disp[i][discountCol]) : '', total: at(i, H.total),
         auto: at(i, H.auto), override: ov instanceof Date ? Utilities.formatDate(ov, tz, 'yyyy-MM-dd') : '',
+        payDate: payVals[i] && payVals[i][0] instanceof Date ? Utilities.formatDate(payVals[i][0], tz, 'yyyy-MM-dd') : '',
         ordered: at(i, H.date), lines: [],
       };
       list.push(ord);
@@ -497,6 +511,8 @@ function updateOrder(pin, key, rows, change) {
       if (c.contact !== undefined) put(r, H.contact, clean_(c.contact));
       if (c.discount !== undefined && discountCol) { const pct = Math.max(0, Math.min(100, Number(c.discount) || 0)); put(r, discountCol, pct > 0 ? pct : ''); }
       if (c.shipDate !== undefined) put(r, H.override, c.shipDate ? Utilities.parseDate(c.shipDate, tz, 'yyyy-MM-dd') : '');
+      // Payment date: the day the money came in, when that was after the order (Finance uses it).
+      if (c.payDate !== undefined && col(H.paydate)) put(r, H.paydate, c.payDate ? Utilities.parseDate(c.payDate, tz, 'yyyy-MM-dd') : '');
       // Delivery fee, address, notes and tracking live on the order's first row.
       if (k === 0) {
         if (c.fee !== undefined) put(r, H.fee, Number(c.fee) || 0);
@@ -516,25 +532,9 @@ function updateOrder(pin, key, rows, change) {
     });
     SpreadsheetApp.flush();
 
-    // A new ship date means a new ship day, so the order gets the next Order ID for that day.
-    let newId = id;
-    const shipCell = sheet.getRange(rows[0], col(H.ship));
-    const newShipText = clean_(shipCell.getDisplayValue());
-    if (newShipText !== ship) {
-      const shipVal = shipCell.getValue();
-      const dd = shipVal instanceof Date ? Utilities.formatDate(shipVal, tz, 'dd') : id.slice(0, 2);
-      const first = ORDERS_HEADER_ROW + 1, n = sheet.getMaxRows() - ORDERS_HEADER_ROW;
-      const ids = sheet.getRange(first, col(H.id), n, 1).getDisplayValues().map(function (r) { return r[0]; });
-      const ships = sheet.getRange(first, col(H.ship), n, 1).getDisplayValues().map(function (r) { return clean_(r[0]); });
-      let seq = 0;
-      ids.forEach(function (x, i) {
-        if (rows.indexOf(first + i) >= 0) return;
-        if (x && ships[i] === newShipText && x.indexOf(dd) === 0) seq = Math.max(seq, Number(x.slice(dd.length)) || 0);
-      });
-      newId = dd + ('0' + (seq + 1)).slice(-2);
-      rows.forEach(function (r) { sheet.getRange(r, col(H.id)).setNumberFormat('@').setValue(newId); });
-      SpreadsheetApp.flush();
-    }
+    // The Order ID does not depend on the ship date, so it stays the same.
+    const newId = id;
+    const newShipText = clean_(sheet.getRange(rows[0], col(H.ship)).getDisplayValue());
     const total = col(H.total) ? sheet.getRange(rows[0], col(H.total)).getDisplayValue() : '';
     const checks = col(H.check) ? rows.map(function (r) { return sheet.getRange(r, col(H.check)).getDisplayValue(); }) : [];
     return { ok: true, id: newId, oldId: id, ship: newShipText, key: newId + '|' + newShipText, total: total, checks: checks };

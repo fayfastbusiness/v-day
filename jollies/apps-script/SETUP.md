@@ -39,8 +39,8 @@ The order page is the same link with `?page=order` at the end, for example
 `https://script.google.com/macros/s/…/exec?page=order`. Staff can also tap **+ New order** on the
 dashboard. Add it to the phone's home screen (Safari: Share → Add to Home Screen).
 
-- Each box or bag becomes one row on the Orders tab, all with the same Order ID (ship day + number,
-  e.g. `0303`). Only the typing columns are filled; the sheet's formula columns are never touched.
+- Each box or bag becomes one row on the Orders tab, all with the same Order ID: the next running
+  number after the highest one on the tab (`J017` after `J016`). Only the typing columns are filled; the sheet's formula columns are never touched.
 - Delivery fee, address and notes go on the first row of the order.
 - Set `ORDER_PIN` (top of Code.gs) so only staff can add orders.
 
@@ -53,7 +53,8 @@ dashboard's order numbers and the **Edit orders** button open the same page.
 
 - Whole-order changes (status, ship date, delivery, customer, discount) go on every row of the order;
   fee, address, notes and tracking go on its first row. Formula columns are never touched.
-- Changing the ship date gives the order the next Order ID for the new ship day (e.g. 0302 → 0701).
+- Changing the ship date keeps the Order ID. Marking an unpaid order Paid fills in today's date as its
+  Payment date (it can be changed), which Finance uses as the day the money came in.
 - If someone changed the order in the sheet after it was opened, nothing is saved and the page asks
   to open it again. Adding or removing boxes is still done in the sheet.
 - The same `ORDER_PIN` protects saving.
