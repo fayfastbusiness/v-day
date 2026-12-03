@@ -93,6 +93,7 @@
       <label class="field">ค่าส่ง (บาท)<input id="fee" type="number" inputmode="decimal" min="0" step="1" value="0"></label>
       <label class="field">ที่อยู่<textarea id="address"></textarea></label>
       <div class="field" style="display:grid;gap:6px"><span class="muted">วันส่ง</span><div class="chips" id="ship"></div></div>
+      <label class="field">หรือเลือกวันอื่น<input id="shipOther" type="date"></label>
     </div>
 
     <div class="card">
@@ -192,7 +193,9 @@ function renderAll() {
   chips($('delivery'), F.deliveries.map((d) => ({value: d, label: d})), delivery, (v) => { delivery = v; if (/pickup/i.test(v)) $('fee').value = 0; renderAll(); });
   chips($('payment'), F.payments.map((p) => ({value: p, label: p})), payment, (v) => { payment = v; renderAll(); });
   const auto = F.ships.find((s) => s.open);
-  chips($('ship'), [{value: '', label: 'อัตโนมัติ' + (auto ? ' (' + auto.label + ')' : '')}].concat(F.ships.map((s) => ({value: s.iso, label: s.label}))), ship, (v) => { ship = v; renderAll(); });
+  const shipList = [{value: '', label: 'อัตโนมัติ' + (auto ? ' (' + auto.label + ')' : '')}].concat(F.ships.map((s) => ({value: s.iso, label: s.label})));
+  if (ship && !shipList.some((s) => s.value === ship)) shipList.push({value: ship, label: ship.split('-').reverse().join('/')}); // a date typed in "other"
+  chips($('ship'), shipList, ship, (v) => { ship = v; $('shipOther').value = ''; renderAll(); });
   renderTotal();
 }
 
@@ -209,6 +212,7 @@ function start() {
 
 $('addLine').onclick = () => { lines.push(newLine()); renderAll(); window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}); };
 $('fee').oninput = renderTotal;
+$('shipOther').onchange = () => { if ($('shipOther').value) { ship = $('shipOther').value; renderAll(); } };
 $('discount').oninput = renderTotal;
 $('save').onclick = () => {
   $('saveErr').hidden = true;
@@ -238,7 +242,7 @@ $('save').onclick = () => {
 };
 $('again').onclick = () => {
   ['customer', 'contact', 'address', 'notes'].forEach((id) => { $(id).value = ''; });
-  $('fee').value = 0; $('discount').value = '';
+  $('fee').value = 0; $('discount').value = ''; $('shipOther').value = '';
   delivery = F.deliveries[0] || ''; payment = F.payments[0] || ''; ship = ''; lines = [newLine()];
   $('done').hidden = true; $('form').hidden = false; $('bar').hidden = false; renderAll(); window.scrollTo(0, 0);
 };
