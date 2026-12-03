@@ -53,6 +53,7 @@
   .stepper button.plus { background: var(--accent-soft); border-color: transparent; }
   .stepper output { min-width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
   .status { font-size: 13px; border-radius: 10px; padding: 6px 10px; }
+  html { overflow-anchor: none; }
   .status.ok { background: var(--ok-bg); color: var(--ok); } .status.warn { background: var(--warn-bg); color: var(--warn); }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line);
     padding: 10px max(14px, env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom)); }
@@ -204,41 +205,54 @@ function renderEdit() {
   $('eTitle').textContent = 'Order ' + cur.id + ' · ' + (cur.customer || '—');
   $('eSub').textContent = 'ส่ง ' + (cur.ship || '—') + ' · ยอดรวม ' + (cur.total ? '฿' + cur.total : '—') + ' · สั่ง ' + (cur.ordered || '—');
   $('barInfo').textContent = 'Order ' + cur.id;
-  chips($('ePayment'), F.paymentsAll.map((p) => ({value: p, label: p})), ed.payment, (v) => { ed.payment = v; renderEdit(); });
-  chips($('eProduction'), F.productions.map((p) => ({value: p, label: p})), ed.production, (v) => { ed.production = v; renderEdit(); });
+  chips($('ePayment'), F.paymentsAll.map((p) => ({value: p, label: p})), ed.payment, (v) => { ed.payment = v; keepScroll(renderEdit); });
+  chips($('eProduction'), F.productions.map((p) => ({value: p, label: p})), ed.production, (v) => { ed.production = v; keepScroll(renderEdit); });
   const ships = [{value: '', label: 'อัตโนมัติ' + (cur.auto ? ' (' + cur.auto.replace(/\s+\d{4}$/, '') + ')' : '')}].concat(F.ships.map((s) => ({value: s.iso, label: s.label})));
   if (ed.shipDate && !ships.some((s) => s.value === ed.shipDate)) ships.push({value: ed.shipDate, label: ed.shipDate});
-  chips($('eShip'), ships, ed.shipDate, (v) => { ed.shipDate = v; $('eShipOther').value = ''; renderEdit(); });
-  chips($('eDelivery'), F.deliveries.map((d) => ({value: d, label: d})), ed.delivery, (v) => { ed.delivery = v; renderEdit(); });
+  chips($('eShip'), ships, ed.shipDate, (v) => { ed.shipDate = v; $('eShipOther').value = ''; keepScroll(renderEdit); });
+  chips($('eDelivery'), F.deliveries.map((d) => ({value: d, label: d})), ed.delivery, (v) => { ed.delivery = v; keepScroll(renderEdit); });
   renderLines();
 }
+function lineStatus(ln) {
+  const info = F.items.find((i) => i.name === ln.item) || {kind: 'bag'};
+  const m = F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0), c = F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0);
+  if (info.kind === 'box') { const ok = m === F.perBox.m && c === F.perBox.c; return {ok, text: 'มาเดอลีน ' + m + '/' + F.perBox.m + ' · คุกกี้ ' + c + '/' + F.perBox.c + (ok ? ' ✓' : '')}; }
+  const ok = m + c >= F.minBag; return {ok, text: 'รวม ' + (m + c) + ' ชิ้น' + (ok ? ' ✓' : ' (ขั้นต่ำ ' + F.minBag + ' ชิ้น)')};
+}
+// A − n + control that changes the number in place, so the page does not jump.
+function stepper(value, label, onChange) {
+  const st = el('div', null, 'stepper');
+  const minus = el('button', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'ลด ' + label);
+  const out = el('output', String(value));
+  const plus = el('button', '+', 'plus'); plus.type = 'button'; plus.setAttribute('aria-label', 'เพิ่ม ' + label);
+  const set = (v) => { v = Math.max(0, v); out.textContent = String(v); onChange(v); };
+  minus.onclick = () => set(Number(out.textContent) - 1);
+  plus.onclick = () => set(Number(out.textContent) + 1);
+  st.append(minus, out, plus);
+  return st;
+}
+function keepScroll(fn) { const y = window.scrollY; fn(); window.scrollTo(0, y); }
 function renderLines() {
   $('eLines').replaceChildren(...ed.lines.map((ln, idx) => {
     const info = F.items.find((i) => i.name === ln.item) || {kind: 'bag'};
     const card = el('div', null, 'card');
     card.append(el('h2', (info.kind === 'box' ? 'กล่องที่ ' : 'ถุงที่ ') + (idx + 1)));
     const kinds = el('div', null, 'chips');
-    chips(kinds, F.items.map((i) => ({value: i.name, label: i.name})), ln.item, (v) => { ln.item = v; renderLines(); });
+    chips(kinds, F.items.map((i) => ({value: i.name, label: i.name})), ln.item, (v) => { ln.item = v; keepScroll(renderLines); });
     card.append(kinds);
+    const status = el('div', null, 'status');
+    const showStatus = () => { const st = lineStatus(ln); status.textContent = st.text; status.className = 'status ' + (st.ok ? 'ok' : 'warn'); };
     [['มาเดอลีน', F.madeleines], ['คุกกี้', F.cookies]].forEach(([title, names]) => {
       if (!names.length) return;
       card.append(el('div', title, 'group'));
       names.forEach((name) => {
         const row = el('div', null, 'step'); row.append(el('span', short(name)));
-        const st = el('div', null, 'stepper');
-        const minus = el('button', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'ลด ' + short(name));
-        const out = el('output', String(ln.pieces[name] || 0));
-        const plus = el('button', '+', 'plus'); plus.type = 'button'; plus.setAttribute('aria-label', 'เพิ่ม ' + short(name));
-        minus.onclick = () => { ln.pieces[name] = Math.max(0, (ln.pieces[name] || 0) - 1); renderLines(); };
-        plus.onclick = () => { ln.pieces[name] = (ln.pieces[name] || 0) + 1; renderLines(); };
-        st.append(minus, out, plus); row.append(st); card.append(row);
+        row.append(stepper(ln.pieces[name] || 0, short(name), (v) => { ln.pieces[name] = v; showStatus(); }));
+        card.append(row);
       });
     });
-    const m = F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0), c = F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0);
-    let text, ok;
-    if (info.kind === 'box') { ok = m === F.perBox.m && c === F.perBox.c; text = 'มาเดอลีน ' + m + '/' + F.perBox.m + ' · คุกกี้ ' + c + '/' + F.perBox.c + (ok ? ' ✓' : ''); }
-    else { ok = m + c >= F.minBag; text = 'รวม ' + (m + c) + ' ชิ้น' + (ok ? ' ✓' : ' (ขั้นต่ำ ' + F.minBag + ' ชิ้น)'); }
-    card.append(el('div', text, 'status ' + (ok ? 'ok' : 'warn')));
+    showStatus();
+    card.append(status);
     return card;
   }));
 }
@@ -267,7 +281,7 @@ function start() {
 }
 $('search').oninput = renderList;
 $('back').onclick = showList;
-$('eShipOther').onchange = () => { if ($('eShipOther').value) { ed.shipDate = $('eShipOther').value; renderEdit(); } };
+$('eShipOther').onchange = () => { if ($('eShipOther').value) { ed.shipDate = $('eShipOther').value; keepScroll(renderEdit); } };
 $('save').onclick = () => {
   $('saveErr').hidden = true; $('saved').hidden = true;
   const change = {

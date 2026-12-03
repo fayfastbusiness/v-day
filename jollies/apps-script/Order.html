@@ -45,6 +45,8 @@
   .stepper button.plus { background: var(--accent-soft); border-color: transparent; }
   .stepper output { min-width: 30px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
   .status { font-size: 13px; border-radius: 10px; padding: 6px 10px; }
+  .qty { border-top: 1px solid var(--line); padding-top: 10px; font-weight: 600; }
+  html { overflow-anchor: none; }
   .status.ok { background: var(--ok-bg); color: var(--ok); } .status.warn { background: var(--warn-bg); color: var(--warn); }
   .add { font: inherit; border: 1px dashed var(--accent); color: var(--accent); background: none; border-radius: 12px; padding: 12px; cursor: pointer; font-weight: 600; }
   .check { display: flex; gap: 10px; align-items: center; font-size: 15px; }
@@ -140,48 +142,67 @@ function chips(box, list, current, onPick) {
     b.onclick = () => onPick(o.value); return b;
   }));
 }
-function newLine() { return {item: F.items[0].name, pieces: {}}; }
+function newLine() { return {item: F.items[0].name, pieces: {}, qty: 1}; }
 
+// How full one box or bag is (shown under its flavours).
+function lineStatus(ln) {
+  const info = itemOf(ln.item);
+  const m = F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0), c = F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0);
+  if (info.kind === 'box') { const ok = m === F.perBox.m && c === F.perBox.c; return {ok, text: 'มาเดอลีน ' + m + '/' + F.perBox.m + ' · คุกกี้ ' + c + '/' + F.perBox.c + (ok ? ' ✓' : '')}; }
+  const ok = m + c >= F.minBag; return {ok, text: 'รวม ' + (m + c) + ' ชิ้น' + (ok ? ' ✓' : ' (ขั้นต่ำ ' + F.minBag + ' ชิ้น)')};
+}
+// A − n + control. Pressing it changes the number in place, so the page does not jump.
+function stepper(value, label, onChange, min) {
+  const st = el('div', null, 'stepper');
+  const minus = el('button', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'ลด ' + label);
+  const out = el('output', String(value));
+  const plus = el('button', '+', 'plus'); plus.type = 'button'; plus.setAttribute('aria-label', 'เพิ่ม ' + label);
+  const set = (v) => { v = Math.max(min || 0, v); out.textContent = String(v); onChange(v); };
+  minus.onclick = () => set(Number(out.textContent) - 1);
+  plus.onclick = () => set(Number(out.textContent) + 1);
+  st.append(minus, out, plus);
+  return st;
+}
 function renderLines() {
   const box = $('lines');
   box.replaceChildren(...lines.map((ln, idx) => {
     const info = itemOf(ln.item), card = el('div', null, 'card');
     const head = el('div', null, 'line-head');
     head.append(el('span', (info.kind === 'box' ? 'กล่องที่ ' : 'ถุงที่ ') + (idx + 1), 'line-title'));
-    if (lines.length > 1) { const x = el('button', 'ลบ', 'x'); x.type = 'button'; x.onclick = () => { lines.splice(idx, 1); renderAll(); }; head.append(x); }
+    if (lines.length > 1) { const x = el('button', 'ลบ', 'x'); x.type = 'button'; x.onclick = () => { lines.splice(idx, 1); keepScroll(renderAll); }; head.append(x); }
     card.append(head);
     const kinds = el('div', null, 'chips');
-    chips(kinds, F.items.map((i) => ({value: i.name, label: i.name})), ln.item, (v) => { ln.item = v; renderAll(); });
+    chips(kinds, F.items.map((i) => ({value: i.name, label: i.name})), ln.item, (v) => { ln.item = v; keepScroll(renderAll); });
     card.append(kinds);
-    const group = (title, names) => {
+    const status = el('div', null, 'status');
+    const showStatus = () => { const st = lineStatus(ln); status.textContent = st.text; status.className = 'status ' + (st.ok ? 'ok' : 'warn'); };
+    ['มาเดอลีน', 'คุกกี้'].forEach((title, g) => {
+      const names = g === 0 ? F.madeleines : F.cookies;
       if (!names.length) return;
       card.append(el('div', title, 'group'));
       names.forEach((name) => {
         const row = el('div', null, 'step'); row.append(el('span', short(name)));
-        const st = el('div', null, 'stepper');
-        const minus = el('button', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'ลด ' + short(name));
-        const out = el('output', String(ln.pieces[name] || 0));
-        const plus = el('button', '+', 'plus'); plus.type = 'button'; plus.setAttribute('aria-label', 'เพิ่ม ' + short(name));
-        minus.onclick = () => { ln.pieces[name] = Math.max(0, (ln.pieces[name] || 0) - 1); renderAll(); };
-        plus.onclick = () => { ln.pieces[name] = (ln.pieces[name] || 0) + 1; renderAll(); };
-        st.append(minus, out, plus); row.append(st); card.append(row);
+        row.append(stepper(ln.pieces[name] || 0, short(name), (v) => { ln.pieces[name] = v; showStatus(); renderTotal(); }));
+        card.append(row);
       });
-    };
-    group('มาเดอลีน', F.madeleines);
-    group('คุกกี้', F.cookies);
-    const m = F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0), c = F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0);
-    let text, ok;
-    if (info.kind === 'box') { ok = m === F.perBox.m && c === F.perBox.c; text = 'มาเดอลีน ' + m + '/' + F.perBox.m + ' · คุกกี้ ' + c + '/' + F.perBox.c + (ok ? ' ✓' : ''); }
-    else { ok = m + c >= F.minBag; text = 'รวม ' + (m + c) + ' ชิ้น' + (ok ? ' ✓' : ' (ขั้นต่ำ ' + F.minBag + ' ชิ้น)'); }
-    card.append(el('div', text, 'status ' + (ok ? 'ok' : 'warn')));
+    });
+    showStatus();
+    card.append(status);
+    // Same box or bag ordered more than once: one row per copy goes into the sheet.
+    const qtyRow = el('div', null, 'step qty');
+    qtyRow.append(el('span', info.kind === 'box' ? 'จำนวนกล่องแบบนี้' : 'จำนวนถุงแบบนี้'));
+    qtyRow.append(stepper(ln.qty || 1, 'จำนวน', (v) => { ln.qty = v; renderTotal(); }, 1));
+    card.append(qtyRow);
     return card;
   }));
 }
 function lineTotal(ln) {
-  const info = itemOf(ln.item);
-  if (info.kind === 'box') return info.price;
-  return F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0) * F.piecePrice.m + F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0) * F.piecePrice.c;
+  const info = itemOf(ln.item), qty = ln.qty || 1;
+  if (info.kind === 'box') return info.price * qty;
+  return (F.madeleines.reduce((a, n) => a + (ln.pieces[n] || 0), 0) * F.piecePrice.m + F.cookies.reduce((a, n) => a + (ln.pieces[n] || 0), 0) * F.piecePrice.c) * qty;
 }
+// Redraw without moving the page.
+function keepScroll(fn) { const y = window.scrollY; fn(); window.scrollTo(0, y); }
 function renderTotal() {
   let items = lines.reduce((a, ln) => a + lineTotal(ln), 0);
   const pct = Math.max(0, Math.min(100, Number($('discount').value) || 0));
@@ -190,12 +211,12 @@ function renderTotal() {
 }
 function renderAll() {
   renderLines();
-  chips($('delivery'), F.deliveries.map((d) => ({value: d, label: d})), delivery, (v) => { delivery = v; if (/pickup/i.test(v)) $('fee').value = 0; renderAll(); });
-  chips($('payment'), F.payments.map((p) => ({value: p, label: p})), payment, (v) => { payment = v; renderAll(); });
+  chips($('delivery'), F.deliveries.map((d) => ({value: d, label: d})), delivery, (v) => { delivery = v; if (/pickup/i.test(v)) $('fee').value = 0; keepScroll(renderAll); });
+  chips($('payment'), F.payments.map((p) => ({value: p, label: p})), payment, (v) => { payment = v; keepScroll(renderAll); });
   const auto = F.ships.find((s) => s.open);
   const shipList = [{value: '', label: 'อัตโนมัติ' + (auto ? ' (' + auto.label + ')' : '')}].concat(F.ships.map((s) => ({value: s.iso, label: s.label})));
   if (ship && !shipList.some((s) => s.value === ship)) shipList.push({value: ship, label: ship.split('-').reverse().join('/')}); // a date typed in "other"
-  chips($('ship'), shipList, ship, (v) => { ship = v; $('shipOther').value = ''; renderAll(); });
+  chips($('ship'), shipList, ship, (v) => { ship = v; $('shipOther').value = ''; keepScroll(renderAll); });
   renderTotal();
 }
 
@@ -212,7 +233,7 @@ function start() {
 
 $('addLine').onclick = () => { lines.push(newLine()); renderAll(); window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}); };
 $('fee').oninput = renderTotal;
-$('shipOther').onchange = () => { if ($('shipOther').value) { ship = $('shipOther').value; renderAll(); } };
+$('shipOther').onchange = () => { if ($('shipOther').value) { ship = $('shipOther').value; keepScroll(renderAll); } };
 $('discount').oninput = renderTotal;
 $('save').onclick = () => {
   $('saveErr').hidden = true;
@@ -220,7 +241,7 @@ $('save').onclick = () => {
   const order = {
     customer: $('customer').value, contact: $('contact').value, address: $('address').value, notes: $('notes').value,
     delivery, payment, fee: Number($('fee').value) || 0, discount: Number($('discount').value) || 0, shipDate: ship,
-    lines: lines.map((ln) => ({item: ln.item, pieces: ln.pieces})),
+    lines: lines.flatMap((ln) => Array.from({length: Math.max(1, ln.qty || 1)}, () => ({item: ln.item, pieces: ln.pieces}))),
   };
   $('save').disabled = true; $('save').textContent = 'กำลังบันทึก…';
   google.script.run.withSuccessHandler((r) => {
