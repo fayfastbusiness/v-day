@@ -39,8 +39,8 @@ The order page is the same link with `?page=order` at the end, for example
 `https://script.google.com/macros/s/…/exec?page=order`. Staff can also tap **+ New order** on the
 dashboard. Add it to the phone's home screen (Safari: Share → Add to Home Screen).
 
-- Each box or bag becomes one row on the Orders tab, all with the same Order ID: the next running
-  number after the highest one on the tab (`J017` after `J016`). Only the typing columns are filled; the sheet's formula columns are never touched.
+- Each box or bag becomes one row on the Orders tab, all with the same Order ID: the order date as
+  YYMMDD, a dash and that day's running number (`261203-01`, `261203-02`; it starts again at 01 each day). Only the typing columns are filled; the sheet's formula columns are never touched.
 - Delivery fee, address and notes go on the first row of the order.
 - Set `ORDER_PIN` (top of Code.gs) so only staff can add orders.
 

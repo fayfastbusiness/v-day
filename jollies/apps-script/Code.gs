@@ -362,18 +362,19 @@ function getOrderForm() {
 }
 
 /**
- * The next Order ID: the running number after the highest one on the tab, keeping its letters
- * and width (J016 -> J017). With no IDs yet it starts at J001.
+ * The next Order ID: the order date as YYMMDD, a dash and that day's running number
+ * (261203-01, 261203-02 …; it starts again at 01 each day).
  */
-function nextOrderId_(ids) {
-  let prefix = 'J', width = 3, max = 0;
+function nextOrderId_(ids, now, tz) {
+  const prefix = Utilities.formatDate(now, tz, 'yyMMdd') + '-';
+  let max = 0;
   ids.forEach(function (x) {
-    const m = String(x || '').trim().match(/^([A-Za-z]*)(\d+)$/);
-    if (!m) return;
-    const v = Number(m[2]);
-    if (v >= max) { max = v; prefix = m[1] || prefix; width = Math.max(3, m[2].length); }
+    const t = String(x || '').trim();
+    if (t.indexOf(prefix) !== 0) return;
+    const v = Number(t.slice(prefix.length));
+    if (v > max) max = v;
   });
-  return prefix + String(max + 1).padStart(width, '0');
+  return prefix + String(max + 1).padStart(2, '0');
 }
 
 /** Saves one order (one row per box or bag) into the first empty rows of the Orders tab. */
@@ -422,10 +423,10 @@ function addOrder(pin, order) {
     });
     SpreadsheetApp.flush();
 
-    // Order ID = the next running number (J017 after J016).
+    // Order ID = order date + that day's running number (261203-03 after 261203-02).
     const shipText = sheet.getRange(free[0], col(H.ship)).getDisplayValue();
     const allIds = sheet.getRange(first, col(H.id), n, 1).getDisplayValues().map(function (r) { return r[0]; });
-    const id = nextOrderId_(allIds);
+    const id = nextOrderId_(allIds, now, tz);
     free.forEach(function (row) { sheet.getRange(row, col(H.id)).setNumberFormat('@').setValue(id); });
     SpreadsheetApp.flush();
 
