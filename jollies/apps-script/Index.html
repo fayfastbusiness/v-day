@@ -137,10 +137,10 @@
     </div>
     <div class="card"><div class="head"><h2>Orders: who gets what</h2><select id="orderFilter" aria-label="Which orders"></select></div>
       <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Address</th><th>Payment</th><th>Production</th><th class="n">Total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
-    <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before</span></div>
+    <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before. Orders shipping Fri–Sun count with Thursday, Tue–Wed with Monday.</span></div>
       <div class="scroll"><table><thead><tr><th>Ship date</th><th>Bake &amp; pack</th><th>Order cut-off</th><th>Orders</th><th class="n">Orders in</th><th class="n">Paid</th><th class="n">Unpaid</th></tr></thead><tbody id="schedule"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>All orders by ship date</h2><span class="sub">Totals per batch</span></div>
-      <div class="scroll"><table><thead><tr><th>Ship date</th><th class="n">Orders</th><th class="n">Paid</th><th class="n">Unpaid</th><th class="n">Paid revenue (THB)</th><th class="n">Flavour mix to fix</th></tr></thead><tbody id="batches"></tbody></table></div></div>
+      <div class="scroll"><table><thead><tr><th>Batch (Mon/Thu)</th><th class="n">Orders</th><th class="n">Paid</th><th class="n">Unpaid</th><th class="n">Paid revenue (THB)</th><th class="n">Flavour mix to fix</th></tr></thead><tbody id="batches"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Purchase list</h2><span class="sub">Est. <b data-v="buy.cost">—</b> for <b data-v="buy.items">—</b> items</span></div>
       <div class="scroll"><table><thead><tr><th>Item</th><th>Supplier</th><th>Status</th><th class="n">Packs</th><th class="n">Est. THB</th><th>Order by</th></tr></thead><tbody id="purchase"></tbody></table></div>
       <p class="note">Only items that are visible on the Inventory tab are listed.</p></div>
@@ -224,6 +224,10 @@ const parseDate = (s) => {
 };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 const fmtDay = (d) => DAYS[d.getDay()] + ' ' + pad(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear();
+// The bake batch an order belongs to: ship days are Monday and Thursday. An order shipping on
+// Fri, Sat or Sun is made with Thursday's batch; one shipping on Tue or Wed with Monday's.
+const BACK_TO_BATCH = [3, 0, 1, 2, 0, 1, 2]; // by getDay(): Sun..Sat
+const batchOf = (o) => { const d = parseDate(o['FINAL ship date']); if (!d) return ''; d.setDate(d.getDate() - BACK_TO_BATCH[d.getDay()]); return fmtDay(d); };
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const pill = (text, tone) => el('span', text, 'pill' + (tone ? ' ' + tone : ''));
 const tone = (s) => { s = String(s || '').toUpperCase();
@@ -265,7 +269,7 @@ function buildModel(raw) {
     make: tableRows(g('fin_tx_make'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']}),
     // SCB = rows typed in columns A-F plus paid orders copied in automatically (columns H-K).
     scb: tableRows(g('fin_tx_scb'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']})
-      .concat(tableRows(g('fin_tx_scb_auto'), 'Date', {rename: {'Date (order)': 'Date'}, num: ['Cash In (+)', 'Cash Out (–)']})),
+      .concat(tableRows(g('fin_tx_scb_auto'), 'Date', {rename: {'Date (order)': 'Date', 'Date (money in)': 'Date'}, num: ['Cash In (+)', 'Cash Out (–)']})),
   };
   const pairVal = (rows, prefix) => (rows.find((r) => r.Key.startsWith(prefix)) || {});
   PER_BOX = {m: pairVal(D.menuNotes, 'madeleines-per-gift-set').Number || 6, c: pairVal(D.menuNotes, 'cookies-per-gift-set').Number || 2};
@@ -284,13 +288,13 @@ function buildModel(raw) {
     const shipAt = new Date(d); shipAt.setHours(sh, sm, 0, 0); if (shipAt <= now) continue;
     const bake = new Date(d); bake.setDate(bake.getDate() - 1);
     const cut = new Date(bake); cut.setHours(ch, cm, 0, 0);
-    const key = fmtDay(d), mine = live.filter((o) => o['FINAL ship date'] === key), paid = mine.filter(isPaid).length;
+    const key = fmtDay(d), mine = live.filter((o) => batchOf(o) === key), paid = mine.filter(isPaid).length;
     schedule.push({ship: key, bake: fmtDay(bake), cutoff: fmtDay(cut) + ' ' + pad(ch) + ':' + pad(cm), window: cut > now ? 'open' : 'closed', orders: mine.length, paid, unpaid: mine.length - paid});
   }
   const next = schedule[0] || {};
 
   // Pieces to bake for the next batch.
-  const mine = live.filter((o) => o['FINAL ship date'] === next.ship);
+  const mine = live.filter((o) => batchOf(o) === next.ship);
   // Madeleine flavours are the "Madeleine …" columns; cookie styles are the "Cookie …" columns
   // (the plain "Cookie" column is the order's cookie total).
   const keys = [...new Set(D.orders.flatMap((o) => Object.keys(o)))];
@@ -319,7 +323,7 @@ function buildModel(raw) {
   // All batches.
   const byShip = new Map();
   live.forEach((o) => {
-    const k = o['FINAL ship date'] || '(no date)', r = byShip.get(k) || {ship: k, orders: 0, paid: 0, unpaid: 0, revenue: 0, flavourIssues: 0};
+    const k = batchOf(o) || '(no date)', r = byShip.get(k) || {ship: k, orders: 0, paid: 0, unpaid: 0, revenue: 0, flavourIssues: 0};
     r.orders++; if (isPaid(o)) { r.paid++; r.revenue += value(o); } else r.unpaid++;
     const fc = o['Flavour check'] || ''; if (fc && !/^ok$/i.test(fc) && !/no flavours/i.test(fc)) r.flavourIssues++;
     byShip.set(k, r);
@@ -354,7 +358,8 @@ function buildModel(raw) {
   const total = D.budget.find((r) => /^total$/i.test(r.Category)) || {};
   const budget = {lines: D.budget.filter((r) => !/^total$/i.test(r.Category)), used: total['% Used'], left: total.Remaining, total: total.Budget, spent: total['Actual Spent']};
   const months = new Map();
-  D.make.concat(D.scb).forEach((r) => { const t = parseDate(r.Date); if (!t) return; const k = t.getFullYear() + '-' + pad(t.getMonth() + 1);
+  // Money moved between the two accounts is not cash in or out of the business.
+  D.make.concat(D.scb).forEach((r) => { const t = parseDate(r.Date); if (!t || /^(move|transfer)\b/i.test(String(r.Description || '').trim())) return; const k = t.getFullYear() + '-' + pad(t.getMonth() + 1);
     const m = months.get(k) || {key: k, label: MON[t.getMonth()] + ' ' + t.getFullYear(), in: 0, out: 0}; m.in += Number(r['Cash In (+)']) || 0; m.out += Number(r['Cash Out (–)']) || 0; months.set(k, m); });
   const cashMonthly = [...months.values()].sort((a, b) => a.key < b.key ? -1 : 1);
   const tx = D.make.map((r, i) => ({...r, account: 'KBank (Make)', i})).concat(D.scb.map((r, i) => ({...r, account: 'SCB (sales)', i: 1e5 + i})))
