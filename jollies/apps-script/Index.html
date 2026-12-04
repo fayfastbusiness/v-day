@@ -136,7 +136,7 @@
       </div>
     </div>
     <div class="card"><div class="head"><h2>Orders: who gets what</h2><select id="orderFilter" aria-label="Which orders"></select></div>
-      <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Address</th><th>Payment</th><th>Production</th><th class="n">Total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
+      <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Address</th><th>Payment</th><th>Production</th><th class="n">Order total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before. Orders shipping Fri–Sun count with Thursday, Tue–Wed with Monday.</span></div>
       <div class="scroll"><table><thead><tr><th>Ship date</th><th>Bake &amp; pack</th><th>Order cut-off</th><th>Orders</th><th class="n">Orders in</th><th class="n">Paid</th><th class="n">Unpaid</th></tr></thead><tbody id="schedule"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>All orders by ship date</h2><span class="sub">Totals per batch</span></div>
@@ -255,7 +255,7 @@ function buildModel(raw) {
   const g = (id) => raw[id] || [];
   const D = {
     settings: pairRows(g('ops_settings')),
-    orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID', 'Qty (auto)': 'Qty'}, numPrefix: ['Madeleine ', 'Cookie '], num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)']}),
+    orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID', 'Qty (auto)': 'Qty'}, numPrefix: ['Madeleine ', 'Cookie '], num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)', 'Order total (THB)']}),
     menu: tableRows(g('ops_menu'), 'Product', {stopAtBlank: true, num: ['Price (THB)', 'Est. cost incl. packaging (THB)', 'Profit per unit (THB)', 'Margin %', 'Shelf life (days)', 'Max units per batch']}),
     menuNotes: pairRows(g('menu_notes')),
     recipes: tableRows(g('ops_recipes'), 'Product', {num: ['Qty per piece (packaging: per pack)', 'Cost per unit sold (THB)']}),
@@ -311,7 +311,8 @@ function buildModel(raw) {
     noStyle[col] += Math.max(0, Math.max(Number(o.Cookie) || 0, cookieExp, chosenC) - chosenC);
   });
   const allPieces = madeRows.concat([noFlavour], cookieRows, [noStyle]).map((p) => ({...p, total: p.paid + p.unpaid}));
-  const value = (o) => (Number(o['Total price (THB)']) || 0) + (Number(o['Delivery fee (THB)']) || 0);
+  // Order total is on each order's first row only, already rounded to whole baht and including delivery.
+  const value = (o) => Number(o['Order total (THB)']) || 0;
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 6);
   const week = live.filter((o) => { const t = parseDate(o['Order date & time']); return t && t >= since; });
   const batch = {orders: mine.length, paid: mine.filter(isPaid).length, unpaid: mine.filter((o) => !isPaid(o)).length,
@@ -512,7 +513,7 @@ function render() {
     .sort((a, b) => ((parseDate(a['FINAL ship date']) || 0) - (parseDate(b['FINAL ship date']) || 0)) || String(a['Order ID']).localeCompare(String(b['Order ID'])));
   const editLink = (o) => { const a = el('a', o['Order ID']); a.href = EDIT_URL + '&key=' + encodeURIComponent(o['Order ID'] + '|' + (o['FINAL ship date'] || '')); a.style.color = 'inherit'; a.title = 'Edit this order'; return a; };
   fillTable('orders', list.map((o) => [editLink(o), o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—', o.Address || '—',
-      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [fmt(o['Total price (THB)'], 'int'), 'n']]), 11, 'No orders for this choice.');
+      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [o['Order total (THB)'] != null ? fmt(o['Order total (THB)'], 'int') : '', 'n']]), 11, 'No orders for this choice.');
 
   fillTable('purchase', m.purchase.map((r) => [r['Ingredient / packaging'], r.Supplier, pill(r.Status, tone(r.Status)), [fmt(r['Packs to buy'], 'int'), 'n'], [fmt(r['Est. cost (THB)'], 'int'), 'n'], r['Order by']]), 6, 'Nothing to buy right now.');
   fillTable('menu', m.D.menu.map((r) => [r.Product, [fmt(r['Price (THB)'], 'int'), 'n'], [fmt(r['Est. cost incl. packaging (THB)']), 'n'], [fmt(r['Profit per unit (THB)']), 'n'], [fmt(r['Margin %'], 'pct'), 'n'], [fmt(r['Max units per batch'], 'int'), 'n'], r.Notes || '']), 7, 'No products on the Menu tab.');
