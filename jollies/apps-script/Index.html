@@ -249,6 +249,17 @@ function tableRows(grid, key, opts) {
     const o = {}; cols.forEach((c) => { o[c.name] = (num.includes(c.name) || (opts.numPrefix || []).some((pre) => c.name.startsWith(pre))) ? toNum(r[c.j]) : r[c.j]; }); return o;
   }).filter((o) => !opts.dropExample || !/^EXAMPLE/i.test(o[opts.dropExample] || ''));
 }
+// Splits a grid whose header row holds several tables side by side (separated by a blank
+// header cell) into one grid per table.
+function splitTables(grid) {
+  const head = grid[0] || [], out = []; let start = -1;
+  for (let j = 0; j <= head.length; j++) {
+    const on = j < head.length && head[j];
+    if (on && start < 0) start = j;
+    if (!on && start >= 0) { const s = start; out.push(grid.map((r) => r.slice(s, j))); start = -1; }
+  }
+  return out;
+}
 function pairRows(grid) { return grid.filter((r) => r[0] && r[1]).map((r) => ({Key: slug(r[0]), Item: r[0], Value: r[1], Number: toNum(r[1])})); }
 
 function buildModel(raw) {
@@ -268,8 +279,8 @@ function buildModel(raw) {
     budget: tableRows(g('fin_budget'), 'Category', {num: ['Budget', 'Actual Spent', 'Remaining', '% Used']}),
     make: tableRows(g('fin_tx_make'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']}),
     // SCB = rows typed in columns A-F plus paid orders copied in automatically (columns H-K).
-    scb: tableRows(g('fin_tx_scb'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']})
-      .concat(tableRows(g('fin_tx_scb_auto'), 'Date', {rename: {'Date (order)': 'Date', 'Date (money in)': 'Date'}, num: ['Cash In (+)', 'Cash Out (–)']})),
+    // SCB tab = side-by-side tables (typed log, then paid orders copied in automatically).
+    scb: splitTables(g('fin_tx_scb')).flatMap((t) => tableRows(t, 'Date', {rename: {'Date (order)': 'Date', 'Date (money in)': 'Date'}, num: ['Cash In (+)', 'Cash Out (–)', 'Balance']})),
   };
   const pairVal = (rows, prefix) => (rows.find((r) => r.Key.startsWith(prefix)) || {});
   PER_BOX = {m: pairVal(D.menuNotes, 'madeleines-per-gift-set').Number || 6, c: pairVal(D.menuNotes, 'cookies-per-gift-set').Number || 2};

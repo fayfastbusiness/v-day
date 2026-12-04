@@ -52,9 +52,9 @@ const SOURCES = {
   fin_summary: { file: 'FIN', range: 'Summary!A1:B10' },
   fin_budget: { file: 'FIN', range: 'Budget!A4:F30' },
   fin_tx_make: { file: 'FIN', range: "'Transaction - Make'!A4:F500" },
-  fin_tx_scb: { file: 'FIN', range: "'Transaction - SCB'!A3:F500" },
-  // Paid orders copied in automatically from Operations (columns H-K of the same tab).
-  fin_tx_scb_auto: { file: 'FIN', range: "'Transaction - SCB'!H3:K500" },
+  // The whole SCB tab: the typed log and, after a blank column, the paid orders copied in
+  // automatically from Operations. The page finds the two tables by their headers.
+  fin_tx_scb: { file: 'FIN', range: "'Transaction - SCB'!A3:T500" },
 };
 // ------------------------------------------------------------------------------------------
 
