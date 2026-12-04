@@ -223,7 +223,8 @@ function renderTotal() {
   let items = lines.reduce((a, ln) => a + lineTotal(ln), 0);
   const pct = Math.max(0, Math.min(100, Number($('discount').value) || 0));
   items *= (1 - pct / 100);
-  $('total').textContent = baht(items + (Number($('fee').value) || 0));
+  // Rounded to whole baht, as the sheet's Order total does.
+  $('total').textContent = baht(Math.round(items + (Number($('fee').value) || 0)));
 }
 function renderAll() {
   renderLines();
