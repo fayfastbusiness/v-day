@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jollies Bakery Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Noto+Sans+Thai:wght@400;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f3ef; --panel: #fffdfa; --line: #e6ddd2; --fg: #2a2420; --muted: #74685e;
+    --ok: #12782f; --warn: #9a6400; --bad: #b42828; --s1: #2a78d6; --s2: #eb6834; --grid: #ece5dc;
+    --tip: #2a2420; --tip-fg: #fffdfa;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161311; --panel: #201c19; --line: #3a332d; --fg: #f1ebe5; --muted: #b3a79c;
+      --ok: #5cc95c; --warn: #f2c35a; --bad: #f08080; --s1: #3987e5; --s2: #d95926; --grid: #2f2925;
+      --tip: #f1ebe5; --tip-fg: #161311; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 Inter, "Noto Sans Thai", system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-left)) 56px; display: grid; gap: 20px; }
+  h1 { font: 500 28px/1.15 Fraunces, Georgia, serif; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .meta { color: var(--muted); font-size: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .lede { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+  .lede b { color: var(--fg); font-weight: 600; }
+  .btn { font: inherit; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .btn:hover { color: var(--fg); }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tab { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 14px; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); font-weight: 600; }
+  .tab:focus-visible, .btn:focus-visible, select:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+  section { display: grid; gap: 16px; }
+  section[hidden] { display: none; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .grid2 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .sub, .note { color: var(--muted); font-size: 12px; }
+  .note b { color: var(--fg); font-weight: 600; }
+  .dept { color: var(--muted); font-size: 12px; }
+  .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .07em; }
+  .big { font: 500 30px/1.1 Fraunces, Georgia, serif; font-variant-numeric: tabular-nums; }
+  dl.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0; }
+  dl.kv dt { color: var(--muted); }
+  dl.kv dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); white-space: nowrap; }
+  .pill.ok { color: var(--ok); border-color: currentColor; } .pill.warn { color: var(--warn); border-color: currentColor; } .pill.bad { color: var(--bad); border-color: currentColor; }
+  ul.alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  ul.alerts li { display: flex; gap: 8px; align-items: baseline; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .n { text-align: right; }
+  td.empty { text-align: center; color: var(--muted); padding: 18px; }
+  .bars { display: grid; gap: 8px; position: relative; }
+  .bar { display: grid; grid-template-columns: minmax(90px, 32%) 1fr auto; gap: 8px; align-items: center; }
+  .track { height: 10px; background: var(--grid); border-radius: 5px; overflow: hidden; display: flex; gap: 2px; }
+  .fill { height: 100%; border-radius: 5px; }
+  .val { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .chart { position: relative; min-height: 220px; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .chart text { font-size: 11px; fill: var(--muted); font-family: Inter, sans-serif; }
+  .tip { position: absolute; pointer-events: none; background: var(--tip); color: var(--tip-fg); padding: 5px 9px; border-radius: 8px; font-size: 12px; white-space: nowrap; z-index: 3; }
+  select { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 8px; padding: 5px 8px; max-width: 100%; }
+  .err { color: var(--bad); font-size: 12px; }
+  .gate { max-width: 360px; margin: 18vh auto 0; display: grid; gap: 10px; text-align: center; }
+  .gate input { font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); text-align: center; }
+  .loading { color: var(--muted); }
+  @media (max-width: 600px) { .big { font-size: 24px; } h1 { font-size: 23px; } }
+</style>
+</head>
+<body>
+<div id="gate" class="gate" hidden>
+  <h1>Jollies Bakery Monitor</h1>
+  <p class="sub">Enter the passcode to view the dashboard.</p>
+  <form id="gateForm"><input id="pass" type="password" autocomplete="current-password" aria-label="Passcode" required></form>
+  <p class="err" id="gateErr" hidden>That passcode didn't work. Try again.</p>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <div class="top">
+      <h1>Jollies Bakery Monitor</h1>
+      <div class="meta"><span id="updated">Loading from Google Sheets…</span><button class="btn" id="reload" type="button">Reload now</button><a class="btn" href="<?= editUrl ?>" style="text-decoration:none;color:var(--fg)">Edit orders</a><a class="btn" href="<?= orderUrl ?>" style="text-decoration:none;color:var(--fg);font-weight:600">+ New order</a></div>
+    </div>
+    <p class="lede">Next batch ships <b data-v="next.ship">—</b> and is baked <b data-v="next.bake">—</b>; orders are <b data-v="next.window">—</b> until <b data-v="next.cutoff">—</b>.
+      <b data-v="batch.orders">—</b> orders so far, <b data-v="batch.unpaid">—</b> unpaid. <b data-v="stock.alerts">—</b> stock items need buying, and cash on hand is <b data-v="cash.total">—</b>.</p>
+    <p class="err" id="loadErr" hidden></p>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Departments">
+    <button class="tab" role="tab" data-tab="operations" aria-selected="true">Operations</button>
+    <button class="tab" role="tab" data-tab="overview" aria-selected="false">Overview</button>
+    <button class="tab" role="tab" data-tab="marketing" aria-selected="false">Marketing</button>
+    <button class="tab" role="tab" data-tab="finance" aria-selected="false">Finance</button>
+  </nav>
+
+  <section id="overview" hidden>
+    <div class="grid">
+      <div class="card"><div class="dept">Operations</div><div class="label">Pieces to bake (paid)</div><div class="big" data-v="batch.piecesPaid">—</div><div class="note">ships <b data-v="next.ship">—</b> · bake <b data-v="next.bake">—</b></div></div>
+      <div class="card"><div class="dept">Operations</div><div class="label">Revenue confirmed, next batch</div><div class="big" data-v="batch.revenue">—</div><div class="note"><b data-v="batch.unpaidValue">—</b> still to collect</div></div>
+      <div class="card"><div class="dept">Marketing</div><div class="label">Return on ad spend</div><div class="big" data-v="ads.roas">—</div><div class="note">target <b data-v="target.roas">—</b> · spend <b data-v="ads.spend">—</b></div></div>
+      <div class="card"><div class="dept">Finance</div><div class="label">Budget used</div><div class="big" data-v="budget.used">—</div><div class="note"><b data-v="budget.left">—</b> left of <b data-v="budget.total">—</b></div></div>
+    </div>
+    <div class="card"><div class="head"><h2>Needs attention</h2><span class="sub">Checked against the sheets on every load</span></div><ul class="alerts" id="alerts"><li class="loading">Loading…</li></ul></div>
+  </section>
+
+  <section id="operations">
+    <div class="grid2">
+      <div class="card"><h2>Next batch</h2>
+        <dl class="kv">
+          <dt>Ship date</dt><dd data-v="next.ship">—</dd>
+          <dt>Bake &amp; pack day</dt><dd data-v="next.bake">—</dd>
+          <dt>Order cut-off</dt><dd data-v="next.cutoff">—</dd>
+          <dt>Order window</dt><dd data-v="next.window">—</dd>
+          <dt>Orders in batch</dt><dd data-v="batch.orders">—</dd>
+          <dt>Paid</dt><dd data-v="batch.paid">—</dd>
+          <dt>Unpaid (chase before cut-off)</dt><dd data-v="batch.unpaid">—</dd>
+          <dt>Revenue confirmed (incl. delivery)</dt><dd data-v="batch.revenue">—</dd>
+          <dt>Orders placed, last 7 days</dt><dd data-v="week.orders">—</dd>
+          <dt>Paid revenue, last 7 days</dt><dd data-v="week.revenue">—</dd>
+        </dl>
+      </div>
+      <div class="card"><div class="head"><h2>What to bake</h2><select id="bakeBatch" aria-label="Which batch" style="min-width:0;max-width:100%"></select><div class="legend"><span><i style="background:var(--s1)"></i>Paid</span><span><i style="background:var(--s2)"></i>Unpaid</span></div></div>
+        <div class="bars" id="bake"><span class="loading">Loading…</span></div>
+        <p class="note" id="bakeNote">—</p>
+      </div>
+    </div>
+    <div class="card"><div class="head"><h2>Orders: who gets what</h2><select id="orderFilter" aria-label="Which orders"></select></div>
+      <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Address</th><th>Payment</th><th>Production</th><th class="n">Order total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
+    <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before. Orders shipping Fri–Sun count with Thursday, Tue–Wed with Monday.</span></div>
+      <div class="scroll"><table><thead><tr><th>Ship date</th><th>Bake &amp; pack</th><th>Order cut-off</th><th>Orders</th><th class="n">Orders in</th><th class="n">Paid</th><th class="n">Unpaid</th></tr></thead><tbody id="schedule"></tbody></table></div></div>
+    <div class="card"><div class="head"><h2>All orders by ship date</h2><span class="sub">Totals per batch</span></div>
+      <div class="scroll"><table><thead><tr><th>Batch (Mon/Thu)</th><th class="n">Orders</th><th class="n">Paid</th><th class="n">Unpaid</th><th class="n">Paid revenue (THB)</th><th class="n">Flavour mix to fix</th></tr></thead><tbody id="batches"></tbody></table></div></div>
+    <div class="card"><div class="head"><h2>Purchase list</h2><span class="sub">Est. <b data-v="buy.cost">—</b> for <b data-v="buy.items">—</b> items</span></div>
+      <div class="scroll"><table><thead><tr><th>Item</th><th>Supplier</th><th>Status</th><th class="n">Packs</th><th class="n">Est. THB</th><th>Order by</th></tr></thead><tbody id="purchase"></tbody></table></div>
+      <p class="note">Only items that are visible on the Inventory tab are listed.</p></div>
+    <div class="card"><div class="head"><h2>Menu &amp; pricing</h2><span class="sub">Cost uses your estimates on the Menu tab</span></div>
+      <div class="scroll"><table><thead><tr><th>Product</th><th class="n">Price</th><th class="n">Est. cost</th><th class="n">Profit</th><th class="n">Margin</th><th class="n">Max / batch</th><th>Notes</th></tr></thead><tbody id="menu"></tbody></table></div>
+      <dl class="kv" id="menuNotes"></dl></div>
+    <div class="card"><div class="head"><h2>Recipes: real raw-material cost</h2><span class="sub">From the Recipes tab, at actual ingredient prices</span></div>
+      <div class="scroll"><table><thead><tr><th>Product</th><th class="n">Ingredients</th><th class="n">Real cost (THB)</th><th class="n">Your estimate (THB)</th><th>Per</th></tr></thead><tbody id="recipeCosts"></tbody></table></div>
+      <select id="recipePick" aria-label="Recipe to show"></select>
+      <div class="scroll"><table><thead><tr><th>Ingredient / packaging</th><th class="n">Qty per piece</th><th>Unit</th><th class="n">Cost (THB)</th></tr></thead><tbody id="recipe"></tbody></table></div></div>
+    <div class="card"><div class="head"><h2>Inventory</h2><span class="sub"><b data-v="stock.urgent">—</b> urgent · <b data-v="stock.reorder">—</b> to reorder · hidden rows left out</span></div>
+      <div class="scroll"><table><thead><tr><th>Item</th><th>Unit</th><th>Supplier</th><th class="n">THB / unit</th><th class="n">On hand</th><th class="n">Needed</th><th class="n">Left after</th><th class="n">Reorder at</th><th>Status</th></tr></thead><tbody id="inventory"></tbody></table></div></div>
+  </section>
+
+  <section id="marketing" hidden>
+    <div class="grid">
+      <div class="card"><div class="label">Ad spend</div><div class="big" data-v="ads.spend">—</div><div class="note">all logged ad days</div></div>
+      <div class="card"><div class="label">Revenue from ads</div><div class="big" data-v="ads.revenue">—</div><div class="note"><b data-v="ads.results">—</b> orders or chats</div></div>
+      <div class="card"><div class="label">ROAS</div><div class="big" data-v="ads.roas">—</div><div class="note">target <b data-v="target.roas">—</b> · break-even <b data-v="target.breakeven">—</b> <span id="roasStatus"></span></div></div>
+      <div class="card"><div class="label">Click-through rate</div><div class="big" data-v="ads.ctr">—</div><div class="note">target <b data-v="target.ctr">—</b> <span id="ctrStatus"></span></div></div>
+      <div class="card"><div class="label">Posts tracked</div><div class="big" data-v="posts.count">—</div><div class="note">avg <b data-v="posts.views7">—</b> views at 7 days</div></div>
+      <div class="card"><div class="label">Engagement rate</div><div class="big" data-v="posts.eng">—</div><div class="note">target <b data-v="target.eng">—</b> <span id="engStatus"></span></div></div>
+    </div>
+    <p class="note">ROAS is revenue from ads per ฿1 spent. Click-through rate is link clicks per impression. Engagement rate is likes, comments, shares and saves per person reached.</p>
+    <div class="card"><h2>Ads tracker</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Platform</th><th>Campaign</th><th class="n">Spend</th><th class="n">Impressions</th><th class="n">Clicks</th><th class="n">Results</th><th class="n">Revenue</th><th class="n">ROAS</th><th>Verdict</th></tr></thead><tbody id="ads"></tbody></table></div></div>
+    <div class="card"><h2>Post tracker</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Platform</th><th>Format</th><th>Topic</th><th class="n">Views 24h</th><th class="n">Views 7d</th><th class="n">Reach</th><th class="n">Eng. rate</th><th>Verdict</th></tr></thead><tbody id="posts"></tbody></table></div></div>
+  </section>
+
+  <section id="finance" hidden>
+    <div class="grid">
+      <div class="card"><div class="label">Cash on hand</div><div class="big" data-v="cash.total">—</div><div class="note">both accounts</div></div>
+      <div class="card"><div class="label">KBank (Make)</div><div class="big" data-v="cash.make">—</div><div class="note">opening <b data-v="cash.opening">—</b></div></div>
+      <div class="card"><div class="label">SCB (sales)</div><div class="big" data-v="cash.scb">—</div><div class="note">sales money received</div></div>
+      <div class="card"><div class="label">Spent of first investment</div><div class="big" data-v="budget.spent">—</div><div class="note"><b data-v="budget.used">—</b> of budget used</div></div>
+    </div>
+    <div class="card"><div class="head"><h2>Cash in and out by month</h2><div class="legend"><span><i style="background:var(--s1)"></i>Cash in</span><span><i style="background:var(--s2)"></i>Cash out</span></div></div><div class="chart" id="cashChart"></div></div>
+    <div class="grid2">
+      <div class="card"><h2>Budget vs actual</h2><div class="scroll"><table><thead><tr><th>Category</th><th class="n">Budget</th><th class="n">Spent</th><th class="n">Left</th><th class="n">Used</th></tr></thead><tbody id="budget"></tbody></table></div></div>
+      <div class="card"><h2>Latest transactions</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Description</th><th>Account</th><th class="n">In</th><th class="n">Out</th></tr></thead><tbody id="tx"></tbody></table></div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+var EDIT_URL = '<?= editUrl ?>';
+var REFRESH_MINUTES = Number('<?= refreshMinutes ?>') || 0; // 0 = only when the page is opened or Reload now is pressed
+var NEEDS_PASSCODE = '<?= needsPasscode ?>' === 'true';
+var FRESHEN_AFTER = Number('<?= freshenAfter ?>') || 0; // seconds
+var INITIAL = <?!= initialJson ?>; // numbers prepared in the background, put straight into the page
+</script>
+<script>
+/* ===================== Helpers ===================== */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const pad = (x) => String(x).padStart(2, '0');
+const toNum = (s) => {
+  if (s == null || s === '' || s === '-') return null;
+  const neg = /^\(.*\)$/.test(s) || /^-/.test(s);
+  const t = String(s).replace(/[()฿,\s-]/g, '').replace(/%$/, '');
+  if (t === '' || !isFinite(Number(t))) return null;
+  return (neg ? -1 : 1) * Number(t) / (/%$/.test(s) ? 100 : 1);
+};
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9ก-๙]+/g, '-').replace(/^-|-$/g, '');
+const fmt = (v, f) => {
+  if (f === 'text') return v == null || v === '' ? '—' : String(v);
+  const x = v == null || v === '' ? null : Number(v); if (x == null || !isFinite(x)) return '—';
+  if (f === 'thb') return '฿' + x.toLocaleString('en-US', {maximumFractionDigits: 0});
+  if (f === 'int') return x.toLocaleString('en-US', {maximumFractionDigits: 0});
+  if (f === 'x') return x.toFixed(2);
+  if (f === 'pct') return (x * 100).toFixed(1) + '%';
+  if (f === 'pct2') return (x * 100).toFixed(2) + '%';
+  return x.toLocaleString('en-US', {maximumFractionDigits: 2});
+};
+// "Thu 03 Dec 2026", "03 Dec 2026 11:00" or "Oct 15, 2026" -> local Date
+const parseDate = (s) => {
+  if (!s) return null; let m = String(s).match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/);
+  if (m && MON.indexOf(cap(m[2])) >= 0) return new Date(+m[3], MON.indexOf(cap(m[2])), +m[1]);
+  m = String(s).match(/([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})/);
+  if (m && MON.indexOf(cap(m[1])) >= 0) return new Date(+m[3], MON.indexOf(cap(m[1])), +m[2]);
+  return null;
+};
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+const fmtDay = (d) => DAYS[d.getDay()] + ' ' + pad(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear();
+// The bake batch an order belongs to: ship days are Monday and Thursday. An order shipping on
+// Fri, Sat or Sun is made with Thursday's batch; one shipping on Tue or Wed with Monday's.
+const BACK_TO_BATCH = [3, 0, 1, 2, 0, 1, 2]; // by getDay(): Sun..Sat
+const batchOf = (o) => { const d = parseDate(o['FINAL ship date']); if (!d) return ''; d.setDate(d.getDate() - BACK_TO_BATCH[d.getDay()]); return fmtDay(d); };
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const pill = (text, tone) => el('span', text, 'pill' + (tone ? ' ' + tone : ''));
+const tone = (s) => { s = String(s || '').toUpperCase();
+  return /URGENT|SHORT|UNPAID|CANCEL|ISSUE|OFF/.test(s) ? 'bad' : /REORDER|PENDING|WATCH/.test(s) ? 'warn' : /OK|PAID|SHIPPED|DONE|ON TARGET|BAKED|PACKED|OPEN/.test(s) ? 'ok' : ''; };
+const isPaid = (o) => /^paid$/i.test(o['Payment status'] || '');
+const isVoid = (o) => /cancel|refund/i.test(o['Payment status'] || '');
+const sumBy = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+
+/* ===================== Turning sheet cells into rows ===================== */
+function tableRows(grid, key, opts) {
+  opts = opts || {};
+  const head = (grid[0] || []).map((h) => (opts.rename || {})[h] || h);
+  const cols = []; head.forEach((h, j) => { if (h && !cols.some((c) => c.name === h)) cols.push({name: h, j}); });
+  const k = cols.find((c) => c.name === key); if (!k) return [];
+  let body = grid.slice(1);
+  if (opts.stopAtBlank) { const end = body.findIndex((r) => !r.some((c) => c)); if (end >= 0) body = body.slice(0, end); }
+  const num = opts.num || [];
+  return body.filter((r) => r[k.j]).map((r) => {
+    const o = {}; cols.forEach((c) => { o[c.name] = (num.includes(c.name) || (opts.numPrefix || []).some((pre) => c.name.startsWith(pre))) ? toNum(r[c.j]) : r[c.j]; }); return o;
+  }).filter((o) => !opts.dropExample || !/^EXAMPLE/i.test(o[opts.dropExample] || ''));
+}
+// Splits a grid whose header row holds several tables side by side (separated by a blank
+// header cell) into one grid per table.
+function splitTables(grid) {
+  const head = grid[0] || [], out = []; let start = -1;
+  for (let j = 0; j <= head.length; j++) {
+    const on = j < head.length && head[j];
+    if (on && start < 0) start = j;
+    if (!on && start >= 0) { const s = start; out.push(grid.map((r) => r.slice(s, j))); start = -1; }
+  }
+  return out;
+}
+function pairRows(grid) { return grid.filter((r) => r[0] && r[1]).map((r) => ({Key: slug(r[0]), Item: r[0], Value: r[1], Number: toNum(r[1])})); }
+
+function buildModel(raw) {
+  const g = (id) => raw[id] || [];
+  const D = {
+    settings: pairRows(g('ops_settings')),
+    orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID', 'Qty (auto)': 'Qty'}, numPrefix: ['Madeleine ', 'Cookie '], num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)', 'Order total (THB)']}),
+    menu: tableRows(g('ops_menu'), 'Product', {stopAtBlank: true, num: ['Price (THB)', 'Est. cost incl. packaging (THB)', 'Profit per unit (THB)', 'Margin %', 'Shelf life (days)', 'Max units per batch']}),
+    menuNotes: pairRows(g('menu_notes')),
+    recipes: tableRows(g('ops_recipes'), 'Product', {num: ['Qty per piece (packaging: per pack)', 'Cost per unit sold (THB)']}),
+    inventory: tableRows(g('ops_inventory'), 'Ingredient / packaging', {num: ['Cost per unit (THB)', 'ON HAND', 'Needed for active batch', 'Left after active batch', 'Reorder point']}),
+    purchase: tableRows(g('ops_purchase'), 'Ingredient / packaging', {num: ['Packs to buy', 'Est. cost (THB)']}),
+    ads: tableRows(g('mkt_ads'), 'Date', {dropExample: 'Notes', num: ['Spend (THB)', 'Impressions', 'Link clicks', 'Results (orders or chats)', 'Revenue from ads (THB)', 'ROAS']}),
+    posts: tableRows(g('mkt_posts'), 'Post date', {dropExample: 'Notes and learnings', num: ['Views at 24 hours', 'Views at 7 days', 'Reach at 7 days', 'Likes', 'Comments', 'Shares', 'Saves', 'Engagement rate']}),
+    targets: pairRows(g('mkt_targets')),
+    summary: pairRows(g('fin_summary')),
+    budget: tableRows(g('fin_budget'), 'Category', {num: ['Budget', 'Actual Spent', 'Remaining', '% Used']}),
+    make: tableRows(g('fin_tx_make'), 'Date', {num: ['Cash In (+)', 'Cash Out (–)', 'Balance']}),
+    // SCB = rows typed in columns A-F plus paid orders copied in automatically (columns H-K).
+    // SCB tab = side-by-side tables (typed log, then paid orders copied in automatically).
+    scb: splitTables(g('fin_tx_scb')).flatMap((t) => tableRows(t, 'Date', {rename: {'Date (order)': 'Date', 'Date (money in)': 'Date'}, num: ['Cash In (+)', 'Cash Out (–)', 'Balance']})),
+  };
+  const pairVal = (rows, prefix) => (rows.find((r) => r.Key.startsWith(prefix)) || {});
+  PER_BOX = {m: pairVal(D.menuNotes, 'madeleines-per-gift-set').Number || 6, c: pairVal(D.menuNotes, 'cookies-per-gift-set').Number || 2};
+
+  // Schedule: every Monday and Thursday from the launch date; bake and cut-off the day before.
+  const hm = (txt, d) => { const m = String(txt || '').match(/(\d{1,2}):(\d{2})/); return m ? [+m[1], +m[2]] : d; };
+  const [ch, cm] = hm(pairVal(D.settings, 'order-cut-off-time').Value, [20, 0]);
+  const [sh, sm] = hm(pairVal(D.settings, 'shipping-time').Value, [12, 0]);
+  const launch = parseDate(pairVal(D.settings, 'first-ship-date').Value);
+  const now = new Date(); let d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (launch && d < launch) d = new Date(launch);
+  const live = D.orders.filter((o) => !isVoid(o));
+  const schedule = [];
+  for (let i = 0; schedule.length < 6 && i < 60; i++, d.setDate(d.getDate() + 1)) {
+    if (d.getDay() !== 1 && d.getDay() !== 4) continue;
+    const shipAt = new Date(d); shipAt.setHours(sh, sm, 0, 0); if (shipAt <= now) continue;
+    const bake = new Date(d); bake.setDate(bake.getDate() - 1);
+    const cut = new Date(bake); cut.setHours(ch, cm, 0, 0);
+    const key = fmtDay(d), mine = live.filter((o) => batchOf(o) === key), paid = mine.filter(isPaid).length;
+    schedule.push({ship: key, bake: fmtDay(bake), cutoff: fmtDay(cut) + ' ' + pad(ch) + ':' + pad(cm), window: cut > now ? 'open' : 'closed', orders: mine.length, paid, unpaid: mine.length - paid});
+  }
+  const next = schedule[0] || {};
+
+  // Pieces to bake, per batch (the next one is the default view).
+  const mine = live.filter((o) => batchOf(o) === next.ship);
+  // Madeleine flavours are the "Madeleine …" columns; cookie styles are the "Cookie …" columns
+  // (the plain "Cookie" column is the order's cookie total).
+  const keys = [...new Set(D.orders.flatMap((o) => Object.keys(o)))];
+  const flavours = keys.filter((k) => /^madeleine\s+/i.test(k)), styles = keys.filter((k) => /^cookie\s+/i.test(k));
+  const piecesFor = (list) => {
+    const madeRows = flavours.map((f) => ({item: f, kind: 'Madeleine', paid: 0, unpaid: 0}));
+    const cookieRows = styles.map((f) => ({item: f, kind: 'Cookie', paid: 0, unpaid: 0}));
+    const noFlavour = {item: 'No flavour chosen', kind: 'Madeleine', missing: true, paid: 0, unpaid: 0};
+    const noStyle = {item: styles.length ? 'No style chosen' : 'Cookie', kind: 'Cookie', missing: styles.length > 0, paid: 0, unpaid: 0};
+    list.forEach((o) => {
+      const col = isPaid(o) ? 'paid' : 'unpaid', exp = expectedPieces(o), madeExp = exp.m, cookieExp = exp.c;
+      let chosenM = 0; madeRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenM += v; });
+      let chosenC = 0; cookieRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenC += v; });
+      noFlavour[col] += Math.max(0, madeExp - chosenM);
+      noStyle[col] += Math.max(0, Math.max(Number(o.Cookie) || 0, cookieExp, chosenC) - chosenC);
+    });
+    return madeRows.concat([noFlavour], cookieRows, [noStyle]).map((p) => ({...p, total: p.paid + p.unpaid}));
+  };
+  const allPieces = piecesFor(mine);
+  const noFlavour = allPieces.find((p) => p.item === 'No flavour chosen'), noStyle = allPieces.find((p) => p.kind === 'Cookie' && /^(No style chosen|Cookie)$/.test(p.item));
+  // Every batch from the next one on: the six upcoming ship days plus any later batch that has orders.
+  const bakeBatches = schedule.map((s) => ({ship: s.ship, bake: s.bake}));
+  const nextT = parseDate(next.ship);
+  [...new Set(live.map(batchOf).filter(Boolean))].forEach((k) => {
+    const t = parseDate(k); if (!nextT || t < nextT || bakeBatches.some((b) => b.ship === k)) return;
+    const b = new Date(t); b.setDate(b.getDate() - 1); bakeBatches.push({ship: k, bake: fmtDay(b)});
+  });
+  bakeBatches.sort((a, b) => parseDate(a.ship) - parseDate(b.ship));
+  bakeBatches.forEach((b) => { const l = live.filter((o) => batchOf(o) === b.ship); b.orders = l.length; b.pieces = piecesFor(l); });
+  // Order total is on each order's first row only, already rounded to whole baht and including delivery.
+  const value = (o) => Number(o['Order total (THB)']) || 0;
+  const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 6);
+  const week = live.filter((o) => { const t = parseDate(o['Order date & time']); return t && t >= since; });
+  const batch = {orders: mine.length, paid: mine.filter(isPaid).length, unpaid: mine.filter((o) => !isPaid(o)).length,
+    revenue: mine.filter(isPaid).reduce((a, o) => a + value(o), 0), unpaidValue: mine.filter((o) => !isPaid(o)).reduce((a, o) => a + value(o), 0),
+    piecesPaid: allPieces.reduce((a, p) => a + p.paid, 0), madeleines: allPieces.filter((p) => p.kind === 'Madeleine').reduce((a, p) => a + p.total, 0),
+    cookies: allPieces.filter((p) => p.kind === 'Cookie').reduce((a, p) => a + p.total, 0), noFlavour: noFlavour.paid + noFlavour.unpaid,
+    noStyle: noStyle.missing ? noStyle.paid + noStyle.unpaid : 0};
+
+  // All batches.
+  const byShip = new Map();
+  live.forEach((o) => {
+    const k = batchOf(o) || '(no date)', r = byShip.get(k) || {ship: k, orders: 0, paid: 0, unpaid: 0, revenue: 0, flavourIssues: 0};
+    r.orders++; if (isPaid(o)) { r.paid++; r.revenue += value(o); } else r.unpaid++;
+    const fc = o['Flavour check'] || ''; if (fc && !/^ok$/i.test(fc) && !/no flavours/i.test(fc)) r.flavourIssues++;
+    byShip.set(k, r);
+  });
+  const batches = [...byShip.values()].sort((a, b) => (parseDate(a.ship) || 0) - (parseDate(b.ship) || 0));
+
+  // Stock and purchasing (visible items only).
+  const visibleItems = new Set(D.inventory.map((r) => r['Ingredient / packaging']));
+  const purchase = D.purchase.filter((r) => r.Status && visibleItems.has(r['Ingredient / packaging']));
+  const count = (re) => D.inventory.filter((r) => re.test(String(r.STATUS || ''))).length;
+  const stock = {urgent: count(/URGENT|SHORT/i), reorder: count(/REORDER/i)}; stock.alerts = stock.urgent + stock.reorder;
+
+  // Recipes.
+  const est = (re) => { const r = D.menuNotes.find((x) => re.test(x.Item)); return r ? r.Number : null; };
+  const rc = new Map();
+  D.recipes.forEach((r) => { const g2 = rc.get(r.Product) || {product: r.Product, n: 0, cost: 0}; g2.n++; g2.cost += Number(r['Cost per unit sold (THB)']) || 0; rc.set(r.Product, g2); });
+  const recipeCosts = [...rc.values()].map((r) => { const pack = /gift|set|box/i.test(r.product);
+    return {...r, basis: pack ? 'gift set packaging' : 'piece', estimate: pack ? est(/packaging per gift set/i) : /cookie/i.test(r.product) ? est(/cost per cookie/i) : /madeleine/i.test(r.product) ? est(/cost per madeleine/i) : null}; });
+
+  // Marketing.
+  const spend = sumBy(D.ads, 'Spend (THB)'), imp = sumBy(D.ads, 'Impressions'), clicks = sumBy(D.ads, 'Link clicks'), rev = sumBy(D.ads, 'Revenue from ads (THB)');
+  const ads = {spend, revenue: rev, results: sumBy(D.ads, 'Results (orders or chats)'), roas: spend ? rev / spend : null, ctr: imp ? clicks / imp : null};
+  const reach = sumBy(D.posts, 'Reach at 7 days'), engN = ['Likes', 'Comments', 'Shares', 'Saves'].reduce((a, k) => a + sumBy(D.posts, k), 0);
+  const posts = {count: D.posts.length, views7: D.posts.length ? sumBy(D.posts, 'Views at 7 days') / D.posts.length : null, eng: reach ? engN / reach : null};
+  const target = (k) => pairVal(D.targets, k).Number;
+  const targets = {roas: target('target-roas'), breakeven: target('break-even-roas'), ctr: target('target-ctr'), eng: target('target-engagement'), band: target('watch-band') || 0.2};
+
+  // Finance.
+  const makeBal = pairVal(D.summary, 'current-cash-balance').Number || 0;
+  const scbBal = D.scb.reduce((a, r) => a + (Number(r['Cash In (+)']) || 0) - (Number(r['Cash Out (–)']) || 0), 0);
+  const cash = {make: makeBal, scb: scbBal, total: makeBal + scbBal, opening: pairVal(D.summary, 'opening-cash').Number};
+  const total = D.budget.find((r) => /^total$/i.test(r.Category)) || {};
+  const budget = {lines: D.budget.filter((r) => !/^total$/i.test(r.Category)), used: total['% Used'], left: total.Remaining, total: total.Budget, spent: total['Actual Spent']};
+  const months = new Map();
+  // Money moved between the two accounts is not cash in or out of the business.
+  D.make.concat(D.scb).forEach((r) => { const t = parseDate(r.Date); if (!t || /^(move|transfer)\b/i.test(String(r.Description || '').trim())) return; const k = t.getFullYear() + '-' + pad(t.getMonth() + 1);
+    const m = months.get(k) || {key: k, label: MON[t.getMonth()] + ' ' + t.getFullYear(), in: 0, out: 0}; m.in += Number(r['Cash In (+)']) || 0; m.out += Number(r['Cash Out (–)']) || 0; months.set(k, m); });
+  const cashMonthly = [...months.values()].sort((a, b) => a.key < b.key ? -1 : 1);
+  const tx = D.make.map((r, i) => ({...r, account: 'KBank (Make)', i})).concat(D.scb.map((r, i) => ({...r, account: 'SCB (sales)', i: 1e5 + i})))
+    .filter((r) => (Number(r['Cash In (+)']) || 0) || (Number(r['Cash Out (–)']) || 0))
+    .sort((a, b) => ((parseDate(b.Date) || 0) - (parseDate(a.Date) || 0)) || (b.i - a.i)).slice(0, 12);
+
+  return {D, schedule, next, pieces: allPieces, bakeBatches, batch, week: {orders: week.length, revenue: week.filter(isPaid).reduce((a, o) => a + value(o), 0)},
+    batches, purchase, stock, recipeCosts, ads, posts, targets, cash, budget, cashMonthly, tx,
+    buy: {items: purchase.length, cost: sumBy(purchase, 'Est. cost (THB)')}};
+}
+
+/* ===================== Drawing ===================== */
+let M = null, orderView = 'upcoming', recipeView = '', bakeView = '';
+const V = {
+  'next.ship': (m) => fmt(m.next.ship, 'text'), 'next.bake': (m) => fmt(m.next.bake, 'text'), 'next.cutoff': (m) => fmt(m.next.cutoff, 'text'), 'next.window': (m) => fmt(m.next.window, 'text'),
+  'batch.orders': (m) => fmt(m.batch.orders, 'int'), 'batch.paid': (m) => fmt(m.batch.paid, 'int'), 'batch.unpaid': (m) => fmt(m.batch.unpaid, 'int'),
+  'batch.revenue': (m) => fmt(m.batch.revenue, 'thb'), 'batch.unpaidValue': (m) => fmt(m.batch.unpaidValue, 'thb'), 'batch.piecesPaid': (m) => fmt(m.batch.piecesPaid, 'int'),
+  'batch.madeleines': (m) => fmt(m.batch.madeleines, 'int'), 'batch.cookies': (m) => fmt(m.batch.cookies, 'int'), 'batch.noFlavour': (m) => fmt(m.batch.noFlavour, 'int'), 'batch.noStyle': (m) => fmt(m.batch.noStyle, 'int'),
+  'week.orders': (m) => fmt(m.week.orders, 'int'), 'week.revenue': (m) => fmt(m.week.revenue, 'thb'),
+  'stock.alerts': (m) => fmt(m.stock.alerts, 'int'), 'stock.urgent': (m) => fmt(m.stock.urgent, 'int'), 'stock.reorder': (m) => fmt(m.stock.reorder, 'int'),
+  'buy.cost': (m) => fmt(m.buy.cost, 'thb'), 'buy.items': (m) => fmt(m.buy.items, 'int'),
+  'ads.spend': (m) => fmt(m.ads.spend, 'thb'), 'ads.revenue': (m) => fmt(m.ads.revenue, 'thb'), 'ads.results': (m) => fmt(m.ads.results, 'int'), 'ads.roas': (m) => fmt(m.ads.roas, 'x'), 'ads.ctr': (m) => fmt(m.ads.ctr, 'pct2'),
+  'posts.count': (m) => fmt(m.posts.count, 'int'), 'posts.views7': (m) => fmt(m.posts.views7, 'int'), 'posts.eng': (m) => fmt(m.posts.eng, 'pct'),
+  'target.roas': (m) => fmt(m.targets.roas, 'x'), 'target.breakeven': (m) => fmt(m.targets.breakeven, 'x'), 'target.ctr': (m) => fmt(m.targets.ctr, 'pct'), 'target.eng': (m) => fmt(m.targets.eng, 'pct'),
+  'cash.total': (m) => fmt(m.cash.total, 'thb'), 'cash.make': (m) => fmt(m.cash.make, 'thb'), 'cash.scb': (m) => fmt(m.cash.scb, 'thb'), 'cash.opening': (m) => fmt(m.cash.opening, 'thb'),
+  'budget.used': (m) => fmt(m.budget.used, 'pct'), 'budget.left': (m) => fmt(m.budget.left, 'thb'), 'budget.total': (m) => fmt(m.budget.total, 'thb'), 'budget.spent': (m) => fmt(m.budget.spent, 'thb'),
+};
+// How many madeleines and cookies one order line should hold.
+// Item names like "Gift set (6 madeleines + 2 cookies)" say it; a box or set without numbers uses the
+// Menu tab's "Madeleines / Cookies per gift set"; a bag of single pieces has no fixed count.
+let PER_BOX = {m: 6, c: 2};
+function expectedPieces(o) {
+  const item = String(o.Item || ''), isBox = /box|set/i.test(item) && !/single/i.test(item);
+  const qty = Number(o.Qty) || (isBox ? 1 : 0);
+  const mPer = (item.match(/(\d+)\s*madeleines?/i) || [])[1], cPer = (item.match(/(\d+)\s*cookies?/i) || [])[1];
+  if (mPer || cPer) return {m: mPer ? qty * +mPer : 0, c: cPer ? qty * +cPer : 0};
+  if (isBox) return {m: qty * PER_BOX.m, c: qty * PER_BOX.c};
+  return {m: /madeleine/i.test(item) && !/cookie/i.test(item) ? qty : 0, c: /cookie/i.test(item) && !/madeleine/i.test(item) ? qty : 0};
+}
+// What goes into one order line: madeleines by flavour and cookies by style, plus any not chosen yet.
+function piecesCell(o) {
+  const exp = expectedPieces(o), madeExp = exp.m, cookieExp = exp.c;
+  const part = (re, expected, total) => {
+    const got = Object.keys(o).filter((k) => re.test(k) && Number(o[k]) > 0).map((k) => [k.replace(/^(Madeleine|Cookie)\s+/i, ''), Number(o[k])]);
+    const chosen = got.reduce((a, g) => a + g[1], 0), need = Math.max(expected, total || 0, chosen);
+    return {got, missing: Math.max(0, need - chosen), need};
+  };
+  const m = part(/^madeleine\s+/i, madeExp), c = part(/^cookie\s+/i, cookieExp, Number(o.Cookie) || 0);
+  const box = el('div');
+  [['Madeleine', m], ['Cookie', c]].forEach(([name, p]) => {
+    if (!p.need) return;
+    const line = el('div', null, 'note');
+    line.append(el('b', name + ' ' + p.need + ': '), document.createTextNode(p.got.map((g) => g[0] + ' ' + g[1]).join(' · ') || ''));
+    if (p.missing) { line.append(document.createTextNode(p.got.length ? ' · ' : '')); line.append(pill(p.missing + ' not chosen', 'warn')); }
+    box.append(line);
+  });
+  if (!box.childNodes.length) box.append(el('span', '—', 'note'));
+  return box;
+}
+function fillTable(id, rows, cols, emptyText) {
+  const tb = document.getElementById(id);
+  if (!rows.length) { const tr = el('tr'); const td = el('td', emptyText, 'empty'); td.colSpan = cols; tr.append(td); tb.replaceChildren(tr); return; }
+  tb.replaceChildren(...rows.map((cells) => { const tr = el('tr'); cells.forEach((c) => { if (c instanceof Node) { const td = el('td'); td.append(c); tr.append(td); } else if (Array.isArray(c)) tr.append(el('td', c[0], c[1])); else tr.append(el('td', c)); }); return tr; }));
+}
+function bars(box, rows, max) {
+  box.replaceChildren(); const tip = el('div', null, 'tip'); tip.hidden = true;
+  rows.forEach((r) => {
+    if (r.heading) { box.append(el('div', r.heading, 'label')); return; }
+    const line = el('div', null, 'bar'), track = el('div', null, 'track');
+    [[r.a, 'var(--s1)'], [r.b, 'var(--s2)']].forEach(([v, c]) => { if (!v) return; const f = el('div', null, 'fill'); f.style.width = (100 * v / (max || 1)) + '%'; f.style.background = c; track.append(f); });
+    line.append(el('span', r.label), track, el('span', r.value, 'val'));
+    line.addEventListener('pointermove', (e) => { const b = box.getBoundingClientRect(); tip.textContent = r.tip; tip.hidden = false; tip.style.left = Math.max(0, Math.min(e.clientX - b.left + 12, b.width - tip.offsetWidth)) + 'px'; tip.style.top = (e.clientY - b.top + 14) + 'px'; });
+    line.addEventListener('pointerleave', () => { tip.hidden = true; });
+    box.append(line);
+  });
+  box.append(tip);
+}
+function status(actual, target, band) {
+  if (actual == null || !target) return null;
+  return actual >= target ? pill('On target', 'ok') : actual >= target * (1 - band) ? pill('Watch', 'warn') : pill('Off target', 'bad');
+}
+function cashChart(box, rows) {
+  box.replaceChildren();
+  if (!rows.length) { box.append(el('p', 'No transactions yet.', 'note')); return; }
+  const W = Math.max(300, box.clientWidth || 600), H = 220, T = 10, B = 26, R = 8, NS = 'http://www.w3.org/2000/svg';
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.in, r.out)));
+  const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p, step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p, top = Math.ceil(max / step) * step;
+  const short = (v) => v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'k' : String(v);
+  const L = 12 + 7 * Math.max(...[0, step, top].map((v) => short(v).length));
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Cash in and cash out of both accounts by month');
+  const mk = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v)); if (text != null) n.textContent = text; svg.append(n); return n; };
+  for (let v = 0; v <= top + 1e-9; v += step) { mk('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--grid)'}); mk('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, short(v)); }
+  const gw = (W - L - R) / rows.length, bw = Math.min(26, (gw - 12) / 2);
+  const tip = el('div', null, 'tip'); tip.hidden = true;
+  rows.forEach((r, i) => {
+    const cx = L + gw * i + gw / 2;
+    const hit = mk('rect', {x: cx - gw / 2, y: T, width: gw, height: H - T - B, fill: 'transparent'});
+    mk('rect', {x: cx - bw - 1, y: y(r.in), width: bw, height: Math.max(0, y(0) - y(r.in)), rx: 3, fill: 'var(--s1)'});
+    mk('rect', {x: cx + 1, y: y(r.out), width: bw, height: Math.max(0, y(0) - y(r.out)), rx: 3, fill: 'var(--s2)'});
+    mk('text', {x: cx, y: H - 8, 'text-anchor': 'middle'}, r.label);
+    hit.addEventListener('pointermove', (e) => { const b = box.getBoundingClientRect(); tip.textContent = `${r.label}: in ฿${fmt(r.in, 'int')}, out ฿${fmt(r.out, 'int')}, net ฿${fmt(r.in - r.out, 'int')}`; tip.hidden = false; tip.style.left = Math.max(0, Math.min(e.clientX - b.left + 12, b.width - tip.offsetWidth)) + 'px'; tip.style.top = (e.clientY - b.top - 34) + 'px'; });
+    hit.addEventListener('pointerleave', () => { tip.hidden = true; });
+  });
+  box.append(svg, tip);
+}
+
+function render() {
+  const m = M; if (!m) return;
+  document.querySelectorAll('[data-v]').forEach((n) => { const f = V[n.dataset.v]; n.textContent = f ? f(m) : '—'; });
+
+  // Alerts
+  const items = [];
+  if (m.batch.unpaid) items.push([m.batch.unpaid + ' unpaid order(s) for the next batch (' + m.next.ship + '): chase before cut-off.', 'bad']);
+  if (m.batch.noFlavour) items.push([m.batch.noFlavour + ' madeleine(s) in the next batch have no flavour chosen yet.', 'warn']);
+  if (m.batch.noStyle) items.push([m.batch.noStyle + ' cookie(s) in the next batch have no style chosen yet.', 'warn']);
+  if (m.stock.urgent) items.push([m.stock.urgent + ' stock item(s) short for the active batch.', 'bad']);
+  if (m.stock.reorder) items.push([m.stock.reorder + ' stock item(s) at or below their reorder point.', 'warn']);
+  const fi = m.batches.reduce((a, r) => a + r.flavourIssues, 0); if (fi) items.push([fi + ' order line(s) where the flavour mix does not add up.', 'warn']);
+  m.budget.lines.filter((r) => Number(r['% Used']) >= 0.9).forEach((r) => items.push(['Budget for ' + r.Category + ' is ' + fmt(r['% Used'], 'pct') + ' used.', Number(r['% Used']) > 1 ? 'bad' : 'warn']));
+  if (m.ads.spend && m.ads.roas != null && m.targets.breakeven && m.ads.roas < m.targets.breakeven) items.push(['Ads return ' + fmt(m.ads.roas, 'x') + ' per ฿1, below break-even ' + fmt(m.targets.breakeven, 'x') + '.', 'bad']);
+  const ul = document.getElementById('alerts'); ul.replaceChildren();
+  if (!items.length) ul.append(el('li', 'Nothing needs attention right now.'));
+  items.forEach(([t, tn]) => { const li = el('li'); li.append(pill(tn === 'bad' ? 'Act' : 'Watch', tn), el('span', t)); ul.append(li); });
+
+  // Bake bars
+  const bsel = document.getElementById('bakeBatch');
+  bsel.replaceChildren(...m.bakeBatches.map((b, i) => new Option('Ships ' + b.ship.slice(0, 10) + (i === 0 ? ' (next)' : '') + ' · ' + b.orders + ' line' + (b.orders === 1 ? '' : 's'), b.ship)));
+  if (!m.bakeBatches.some((b) => b.ship === bakeView)) bakeView = (m.bakeBatches[0] || {}).ship || '';
+  bsel.value = bakeView;
+  const shown = m.bakeBatches.find((b) => b.ship === bakeView);
+  const bk = (shown ? shown.pieces : m.pieces).filter((p) => p.total > 0 || !p.missing);
+  const box = document.getElementById('bake');
+  const sumK = (kind, missing) => bk.filter((p) => p.kind === kind && (missing == null || !!p.missing === missing)).reduce((a, p) => a + p.total, 0);
+  document.getElementById('bakeNote').textContent = fmt(sumK('Madeleine'), 'int') + ' madeleines and ' + fmt(sumK('Cookie'), 'int') + ' cookies, still to choose: '
+    + fmt(sumK('Madeleine', true), 'int') + ' madeleine flavours and ' + fmt(sumK('Cookie', true), 'int') + ' cookie styles.';
+  if (!bk.some((p) => p.total)) box.replaceChildren(el('span', 'No orders for this batch yet.', 'note'));
+  else {
+    const rows = [];
+    ['Madeleine', 'Cookie'].forEach((kind) => {
+      const group = bk.filter((p) => p.kind === kind); if (!group.length) return;
+      rows.push({heading: kind === 'Madeleine' ? 'Madeleines' : 'Cookies'});
+      group.forEach((p) => rows.push({label: p.item.replace(/^(Madeleine|Cookie)\s+/i, ''), a: p.paid, b: p.unpaid, value: fmt(p.total, 'int'), tip: p.item + ': ' + p.paid + ' paid, ' + p.unpaid + ' unpaid'}));
+    });
+    bars(box, rows, Math.max(1, ...bk.map((p) => p.total)));
+  }
+
+  fillTable('schedule', m.schedule.map((r) => [r.ship, r.bake, r.cutoff, pill(r.window, r.window === 'open' ? 'ok' : ''), [fmt(r.orders, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n']]), 7, 'No ship dates ahead.');
+  fillTable('batches', m.batches.map((r) => [r.ship, [fmt(r.orders, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n'], [fmt(r.revenue, 'int'), 'n'], [fmt(r.flavourIssues, 'int'), 'n']]), 6, 'No orders yet.');
+
+  // Orders with filter
+  const sel = document.getElementById('orderFilter');
+  const dates = [...new Set(m.D.orders.map((o) => o['FINAL ship date']).filter(Boolean))].sort((a, b) => (parseDate(a) || 0) - (parseDate(b) || 0));
+  sel.replaceChildren(new Option('Upcoming ship dates', 'upcoming'), new Option('All orders', 'all'), ...dates.map((s) => new Option('Ships ' + s, s)));
+  sel.value = [...sel.options].some((o) => o.value === orderView) ? orderView : 'upcoming';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const list = m.D.orders.filter((o) => orderView === 'all' || (orderView === 'upcoming' ? (parseDate(o['FINAL ship date']) || today) >= today : o['FINAL ship date'] === orderView))
+    .sort((a, b) => ((parseDate(a['FINAL ship date']) || 0) - (parseDate(b['FINAL ship date']) || 0)) || String(a['Order ID']).localeCompare(String(b['Order ID'])));
+  const editLink = (o) => { const a = el('a', o['Order ID']); a.href = EDIT_URL + '&key=' + encodeURIComponent(o['Order ID'] + '|' + (o['FINAL ship date'] || '')); a.style.color = 'inherit'; a.title = 'Edit this order'; return a; };
+  fillTable('orders', list.map((o) => [editLink(o), o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—', o.Address || '—',
+      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [o['Order total (THB)'] != null ? fmt(o['Order total (THB)'], 'int') : '', 'n']]), 11, 'No orders for this choice.');
+
+  fillTable('purchase', m.purchase.map((r) => [r['Ingredient / packaging'], r.Supplier, pill(r.Status, tone(r.Status)), [fmt(r['Packs to buy'], 'int'), 'n'], [fmt(r['Est. cost (THB)'], 'int'), 'n'], r['Order by']]), 6, 'Nothing to buy right now.');
+  fillTable('menu', m.D.menu.map((r) => [r.Product, [fmt(r['Price (THB)'], 'int'), 'n'], [fmt(r['Est. cost incl. packaging (THB)']), 'n'], [fmt(r['Profit per unit (THB)']), 'n'], [fmt(r['Margin %'], 'pct'), 'n'], [fmt(r['Max units per batch'], 'int'), 'n'], r.Notes || '']), 7, 'No products on the Menu tab.');
+  const dl = document.getElementById('menuNotes'); dl.replaceChildren(...m.D.menuNotes.flatMap((r) => [el('dt', r.Item), el('dd', r.Value)]));
+  fillTable('recipeCosts', m.recipeCosts.map((r) => [r.product, [fmt(r.n, 'int'), 'n'], [fmt(r.cost), 'n'], [r.estimate == null ? '—' : fmt(r.estimate), 'n'], r.basis]), 5, 'No recipes on the Recipes tab.');
+  const rp = document.getElementById('recipePick'), names = m.recipeCosts.map((r) => r.product);
+  rp.replaceChildren(...names.map((n) => new Option(n, n))); if (!names.includes(recipeView)) recipeView = names[0] || ''; rp.value = recipeView;
+  fillTable('recipe', m.D.recipes.filter((r) => r.Product === recipeView).map((r) => { const q = r['Qty per piece (packaging: per pack)'];
+    return [r['Ingredient / packaging'], [q == null ? '—' : q.toLocaleString('en-US', {maximumFractionDigits: 3}), 'n'], r.Unit, [fmt(r['Cost per unit sold (THB)']), 'n']]; }), 4, 'No ingredients listed.');
+  const rank = (s) => /URGENT|SHORT/i.test(s) ? 0 : /REORDER/i.test(s) ? 1 : s ? 2 : 3;
+  fillTable('inventory', m.D.inventory.slice().sort((a, b) => rank(a.STATUS) - rank(b.STATUS)).map((r) => [r['Ingredient / packaging'], r.Unit, r.Supplier,
+    [r['Cost per unit (THB)'] == null ? '—' : r['Cost per unit (THB)'].toFixed(3), 'n'], [fmt(r['ON HAND']), 'n'], [fmt(r['Needed for active batch']), 'n'], [fmt(r['Left after active batch']), 'n'], [fmt(r['Reorder point']), 'n'], pill(r.STATUS || 'Not tracked', tone(r.STATUS))]), 9, 'No items on the Inventory tab.');
+
+  [['roasStatus', m.ads.roas, m.targets.roas], ['ctrStatus', m.ads.ctr, m.targets.ctr], ['engStatus', m.posts.eng, m.targets.eng]].forEach(([id, a, t]) => { const n = document.getElementById(id); n.replaceChildren(); const s = status(a, t, m.targets.band); if (s) n.append(s); });
+  fillTable('ads', m.D.ads.slice().sort((a, b) => (parseDate(b.Date) || 0) - (parseDate(a.Date) || 0)).map((r) => [r.Date, r.Platform, r.Campaign, [fmt(r['Spend (THB)'], 'int'), 'n'], [fmt(r.Impressions, 'int'), 'n'], [fmt(r['Link clicks'], 'int'), 'n'], [fmt(r['Results (orders or chats)'], 'int'), 'n'], [fmt(r['Revenue from ads (THB)'], 'int'), 'n'], [fmt(r.ROAS, 'x'), 'n'], r.Verdict]), 10, 'No ad days logged yet.');
+  fillTable('posts', m.D.posts.slice().sort((a, b) => (parseDate(b['Post date']) || 0) - (parseDate(a['Post date']) || 0)).map((r) => [r['Post date'], r.Platform, r.Format, r['Topic or idea'], [fmt(r['Views at 24 hours'], 'int'), 'n'], [fmt(r['Views at 7 days'], 'int'), 'n'], [fmt(r['Reach at 7 days'], 'int'), 'n'], [fmt(r['Engagement rate'], 'pct'), 'n'], r.Verdict]), 9, 'No posts logged yet.');
+
+  if (!document.getElementById('finance').hidden) cashChart(document.getElementById('cashChart'), m.cashMonthly);
+  fillTable('budget', m.budget.lines.map((r) => { const u = Number(r['% Used']) || 0; return [r.Category, [fmt(r.Budget, 'int'), 'n'], [fmt(r['Actual Spent'], 'int'), 'n'], [fmt(r.Remaining, 'int'), 'n'], pill(fmt(u, 'pct'), u > 1 ? 'bad' : u >= 0.9 ? 'warn' : '')]; }), 5, 'No budget lines.');
+  fillTable('tx', m.tx.map((r) => [r.Date, r.Description, r.account, [r['Cash In (+)'] ? fmt(r['Cash In (+)'], 'int') : '', 'n'], [r['Cash Out (–)'] ? fmt(r['Cash Out (–)'], 'int') : '', 'n']]), 5, 'No transactions yet.');
+}
+
+/* ===================== Loading ===================== */
+let passcode = '', lastLoad = 0, loading = false;
+try { passcode = sessionStorage.getItem('jb-pass') || ''; } catch (e) {}
+function load(fresh) {
+  if (loading) return; loading = true;
+  document.getElementById('updated').textContent = (M ? 'Updated ' + shownAt + ' · checking for newer numbers…' : 'Loading from Google Sheets…');
+  google.script.run.withSuccessHandler(onData).withFailureHandler(onFail).getDashboardData(passcode, !!fresh);
+}
+// Show the last numbers this browser saw straight away, while the latest ones load.
+let shownAt = '';
+function showSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('jb-last') || 'null');
+    if (!saved || !saved.data) return;
+    const t = new Date(saved.at); shownAt = pad(t.getHours()) + ':' + pad(t.getMinutes());
+    M = buildModel(saved.data); render();
+  } catch (e) {}
+}
+function onData(res) {
+  loading = false; lastLoad = Date.now();
+  if (!res || res.needPasscode) { document.getElementById('app').hidden = true; document.getElementById('gate').hidden = false; document.getElementById('gateErr').hidden = !passcode; return; }
+  try { sessionStorage.setItem('jb-pass', passcode); } catch (e) {}
+  document.getElementById('gate').hidden = true; document.getElementById('app').hidden = false;
+  M = buildModel(res.data || {}); render();
+  try { localStorage.setItem('jb-last', JSON.stringify({at: res.at, data: res.data})); } catch (e) {}
+  const t = new Date(res.at); shownAt = pad(t.getHours()) + ':' + pad(t.getMinutes());
+  document.getElementById('updated').textContent = 'Updated ' + shownAt + (res.cached ? '' : ' · read in ' + (res.ms / 1000).toFixed(1) + ' s') +
+    (res.mode === 'basic' ? ' (basic mode)' : '') + (REFRESH_MINUTES > 0 ? ' · reloads every ' + REFRESH_MINUTES + ' min' : '');
+  const errs = Object.keys(res.errors || {});
+  const box = document.getElementById('loadErr'); box.hidden = !errs.length;
+  box.textContent = errs.length ? 'Some sheets could not be read: ' + errs.join(', ') + '. Check that the script owner still has access to them.' : '';
+  // Prepared numbers that are getting old: quietly read the sheets once more and swap in the newest.
+  if (res.cached && FRESHEN_AFTER > 0 && Date.now() - t.getTime() > FRESHEN_AFTER * 1000) {
+    document.getElementById('updated').textContent = 'Updated ' + shownAt + ' · checking for newer numbers…';
+    setTimeout(() => load(true), 0);
+  }
+}
+function onFail(err) {
+  loading = false;
+  document.getElementById('gate').hidden = true; document.getElementById('app').hidden = false;
+  document.getElementById('updated').textContent = 'Could not reach Google Sheets';
+  const box = document.getElementById('loadErr'); box.hidden = false; box.textContent = 'Loading failed: ' + (err && err.message ? err.message : err) + '. Press Reload now to try again.';
+}
+
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', x === t ? 'true' : 'false'));
+  document.querySelectorAll('section').forEach((s) => { s.hidden = s.id !== t.dataset.tab; });
+  if (t.dataset.tab === 'finance' && M) cashChart(document.getElementById('cashChart'), M.cashMonthly);
+}));
+document.getElementById('reload').addEventListener('click', () => load(true));
+document.getElementById('orderFilter').addEventListener('change', (e) => { orderView = e.target.value; render(); });
+document.getElementById('bakeBatch').addEventListener('change', (e) => { bakeView = e.target.value; render(); });
+document.getElementById('recipePick').addEventListener('change', (e) => { recipeView = e.target.value; render(); });
+document.getElementById('gateForm').addEventListener('submit', (e) => { e.preventDefault(); passcode = document.getElementById('pass').value; load(); });
+window.addEventListener('resize', () => { if (M && !document.getElementById('finance').hidden) cashChart(document.getElementById('cashChart'), M.cashMonthly); });
+if (REFRESH_MINUTES > 0) {
+  setInterval(() => { if (!document.hidden && Date.now() - lastLoad >= REFRESH_MINUTES * 60000) load(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad >= REFRESH_MINUTES * 60000) load(); });
+}
+
+if (NEEDS_PASSCODE && !passcode) { document.getElementById('gate').hidden = false; }
+else if (INITIAL && INITIAL.ok) { onData(INITIAL); }
+else { document.getElementById('app').hidden = false; if (!NEEDS_PASSCODE) showSaved(); load(); }
+</script>
+</body>
+</html>
