@@ -130,9 +130,9 @@
           <dt>Paid revenue, last 7 days</dt><dd data-v="week.revenue">—</dd>
         </dl>
       </div>
-      <div class="card"><div class="head"><h2>What to bake</h2><div class="legend"><span><i style="background:var(--s1)"></i>Paid</span><span><i style="background:var(--s2)"></i>Unpaid</span></div></div>
+      <div class="card"><div class="head"><h2>What to bake</h2><select id="bakeBatch" aria-label="Which batch" style="min-width:0;max-width:100%"></select><div class="legend"><span><i style="background:var(--s1)"></i>Paid</span><span><i style="background:var(--s2)"></i>Unpaid</span></div></div>
         <div class="bars" id="bake"><span class="loading">Loading…</span></div>
-        <p class="note"><b data-v="batch.madeleines">—</b> madeleines and <b data-v="batch.cookies">—</b> cookies, still to choose: <b data-v="batch.noFlavour">—</b> madeleine flavours and <b data-v="batch.noStyle">—</b> cookie styles.</p>
+        <p class="note" id="bakeNote">—</p>
       </div>
     </div>
     <div class="card"><div class="head"><h2>Orders: who gets what</h2><select id="orderFilter" aria-label="Which orders"></select></div>
@@ -304,24 +304,37 @@ function buildModel(raw) {
   }
   const next = schedule[0] || {};
 
-  // Pieces to bake for the next batch.
+  // Pieces to bake, per batch (the next one is the default view).
   const mine = live.filter((o) => batchOf(o) === next.ship);
   // Madeleine flavours are the "Madeleine …" columns; cookie styles are the "Cookie …" columns
   // (the plain "Cookie" column is the order's cookie total).
   const keys = [...new Set(D.orders.flatMap((o) => Object.keys(o)))];
   const flavours = keys.filter((k) => /^madeleine\s+/i.test(k)), styles = keys.filter((k) => /^cookie\s+/i.test(k));
-  const madeRows = flavours.map((f) => ({item: f, kind: 'Madeleine', paid: 0, unpaid: 0}));
-  const cookieRows = styles.map((f) => ({item: f, kind: 'Cookie', paid: 0, unpaid: 0}));
-  const noFlavour = {item: 'No flavour chosen', kind: 'Madeleine', missing: true, paid: 0, unpaid: 0};
-  const noStyle = {item: styles.length ? 'No style chosen' : 'Cookie', kind: 'Cookie', missing: styles.length > 0, paid: 0, unpaid: 0};
-  mine.forEach((o) => {
-    const col = isPaid(o) ? 'paid' : 'unpaid', exp = expectedPieces(o), madeExp = exp.m, cookieExp = exp.c;
-    let chosenM = 0; madeRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenM += v; });
-    let chosenC = 0; cookieRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenC += v; });
-    noFlavour[col] += Math.max(0, madeExp - chosenM);
-    noStyle[col] += Math.max(0, Math.max(Number(o.Cookie) || 0, cookieExp, chosenC) - chosenC);
+  const piecesFor = (list) => {
+    const madeRows = flavours.map((f) => ({item: f, kind: 'Madeleine', paid: 0, unpaid: 0}));
+    const cookieRows = styles.map((f) => ({item: f, kind: 'Cookie', paid: 0, unpaid: 0}));
+    const noFlavour = {item: 'No flavour chosen', kind: 'Madeleine', missing: true, paid: 0, unpaid: 0};
+    const noStyle = {item: styles.length ? 'No style chosen' : 'Cookie', kind: 'Cookie', missing: styles.length > 0, paid: 0, unpaid: 0};
+    list.forEach((o) => {
+      const col = isPaid(o) ? 'paid' : 'unpaid', exp = expectedPieces(o), madeExp = exp.m, cookieExp = exp.c;
+      let chosenM = 0; madeRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenM += v; });
+      let chosenC = 0; cookieRows.forEach((p) => { const v = Number(o[p.item]) || 0; p[col] += v; chosenC += v; });
+      noFlavour[col] += Math.max(0, madeExp - chosenM);
+      noStyle[col] += Math.max(0, Math.max(Number(o.Cookie) || 0, cookieExp, chosenC) - chosenC);
+    });
+    return madeRows.concat([noFlavour], cookieRows, [noStyle]).map((p) => ({...p, total: p.paid + p.unpaid}));
+  };
+  const allPieces = piecesFor(mine);
+  const noFlavour = allPieces.find((p) => p.item === 'No flavour chosen'), noStyle = allPieces.find((p) => p.kind === 'Cookie' && /^(No style chosen|Cookie)$/.test(p.item));
+  // Every batch from the next one on: the six upcoming ship days plus any later batch that has orders.
+  const bakeBatches = schedule.map((s) => ({ship: s.ship, bake: s.bake}));
+  const nextT = parseDate(next.ship);
+  [...new Set(live.map(batchOf).filter(Boolean))].forEach((k) => {
+    const t = parseDate(k); if (!nextT || t < nextT || bakeBatches.some((b) => b.ship === k)) return;
+    const b = new Date(t); b.setDate(b.getDate() - 1); bakeBatches.push({ship: k, bake: fmtDay(b)});
   });
-  const allPieces = madeRows.concat([noFlavour], cookieRows, [noStyle]).map((p) => ({...p, total: p.paid + p.unpaid}));
+  bakeBatches.sort((a, b) => parseDate(a.ship) - parseDate(b.ship));
+  bakeBatches.forEach((b) => { const l = live.filter((o) => batchOf(o) === b.ship); b.orders = l.length; b.pieces = piecesFor(l); });
   // Order total is on each order's first row only, already rounded to whole baht and including delivery.
   const value = (o) => Number(o['Order total (THB)']) || 0;
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 6);
@@ -378,13 +391,13 @@ function buildModel(raw) {
     .filter((r) => (Number(r['Cash In (+)']) || 0) || (Number(r['Cash Out (–)']) || 0))
     .sort((a, b) => ((parseDate(b.Date) || 0) - (parseDate(a.Date) || 0)) || (b.i - a.i)).slice(0, 12);
 
-  return {D, schedule, next, pieces: allPieces, batch, week: {orders: week.length, revenue: week.filter(isPaid).reduce((a, o) => a + value(o), 0)},
+  return {D, schedule, next, pieces: allPieces, bakeBatches, batch, week: {orders: week.length, revenue: week.filter(isPaid).reduce((a, o) => a + value(o), 0)},
     batches, purchase, stock, recipeCosts, ads, posts, targets, cash, budget, cashMonthly, tx,
     buy: {items: purchase.length, cost: sumBy(purchase, 'Est. cost (THB)')}};
 }
 
 /* ===================== Drawing ===================== */
-let M = null, orderView = 'upcoming', recipeView = '';
+let M = null, orderView = 'upcoming', recipeView = '', bakeView = '';
 const V = {
   'next.ship': (m) => fmt(m.next.ship, 'text'), 'next.bake': (m) => fmt(m.next.bake, 'text'), 'next.cutoff': (m) => fmt(m.next.cutoff, 'text'), 'next.window': (m) => fmt(m.next.window, 'text'),
   'batch.orders': (m) => fmt(m.batch.orders, 'int'), 'batch.paid': (m) => fmt(m.batch.paid, 'int'), 'batch.unpaid': (m) => fmt(m.batch.unpaid, 'int'),
@@ -498,9 +511,17 @@ function render() {
   items.forEach(([t, tn]) => { const li = el('li'); li.append(pill(tn === 'bad' ? 'Act' : 'Watch', tn), el('span', t)); ul.append(li); });
 
   // Bake bars
-  const bk = m.pieces.filter((p) => p.total > 0 || !p.missing);
+  const bsel = document.getElementById('bakeBatch');
+  bsel.replaceChildren(...m.bakeBatches.map((b, i) => new Option('Ships ' + b.ship.slice(0, 10) + (i === 0 ? ' (next)' : '') + ' · ' + b.orders + ' line' + (b.orders === 1 ? '' : 's'), b.ship)));
+  if (!m.bakeBatches.some((b) => b.ship === bakeView)) bakeView = (m.bakeBatches[0] || {}).ship || '';
+  bsel.value = bakeView;
+  const shown = m.bakeBatches.find((b) => b.ship === bakeView);
+  const bk = (shown ? shown.pieces : m.pieces).filter((p) => p.total > 0 || !p.missing);
   const box = document.getElementById('bake');
-  if (!bk.some((p) => p.total)) box.replaceChildren(el('span', 'No orders for the next batch yet.', 'note'));
+  const sumK = (kind, missing) => bk.filter((p) => p.kind === kind && (missing == null || !!p.missing === missing)).reduce((a, p) => a + p.total, 0);
+  document.getElementById('bakeNote').textContent = fmt(sumK('Madeleine'), 'int') + ' madeleines and ' + fmt(sumK('Cookie'), 'int') + ' cookies, still to choose: '
+    + fmt(sumK('Madeleine', true), 'int') + ' madeleine flavours and ' + fmt(sumK('Cookie', true), 'int') + ' cookie styles.';
+  if (!bk.some((p) => p.total)) box.replaceChildren(el('span', 'No orders for this batch yet.', 'note'));
   else {
     const rows = [];
     ['Madeleine', 'Cookie'].forEach((kind) => {
@@ -598,6 +619,7 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
 }));
 document.getElementById('reload').addEventListener('click', () => load(true));
 document.getElementById('orderFilter').addEventListener('change', (e) => { orderView = e.target.value; render(); });
+document.getElementById('bakeBatch').addEventListener('change', (e) => { bakeView = e.target.value; render(); });
 document.getElementById('recipePick').addEventListener('change', (e) => { recipeView = e.target.value; render(); });
 document.getElementById('gateForm').addEventListener('submit', (e) => { e.preventDefault(); passcode = document.getElementById('pass').value; load(); });
 window.addEventListener('resize', () => { if (M && !document.getElementById('finance').hidden) cashChart(document.getElementById('cashChart'), M.cashMonthly); });
