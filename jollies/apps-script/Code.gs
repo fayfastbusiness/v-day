@@ -41,11 +41,14 @@ const SOURCES = {
   ops_settings: { file: 'OPS', range: 'Settings!A3:B10' },
   // Customer name and delivery address are shown; phone / LINE and tracking numbers are not.
   ops_orders: { file: 'OPS', range: 'Orders!A4:AH504', dropColumns: ['LINE / phone', 'Tracking no.'] },
-  ops_menu: { file: 'OPS', range: 'Menu!A3:H40' },
-  menu_notes: { file: 'OPS', range: 'Menu!A8:B40' },
-  ops_recipes: { file: 'OPS', range: 'Recipes!A4:E300' },
-  ops_inventory: { file: 'OPS', range: 'Inventory!A4:R80' },
-  ops_purchase: { file: 'OPS', range: "'Purchase List'!A4:J60" },
+  // Menu & Recipes: products and prices on top (rows 3-20); the recipe card starts at row 23.
+  ops_menu: { file: 'OPS', range: "'Menu & Recipes'!A3:H20" },
+  menu_notes: { file: 'OPS', range: "'Menu & Recipes'!A8:B20" },
+  // Hidden engine tab that turns the recipe card into ingredient per piece.
+  ops_recipes: { file: 'OPS', range: "'Recipe calc'!A4:E104" },
+  // Stock: the item table starts at row 42; the automatic 'To buy now' list sits above it.
+  ops_inventory: { file: 'OPS', range: 'Stock!A42:R105' },
+  ops_purchase: { file: 'OPS', range: 'Stock!A5:H38' },
   mkt_ads: { file: 'MKT', range: "'Ads Tracker'!A5:O400" },
   mkt_posts: { file: 'MKT', range: "'Post Tracker'!A5:Q400" },
   mkt_targets: { file: 'MKT', range: 'Targets!A6:B11' },
@@ -80,7 +83,17 @@ function doGet(e) {
       .setTitle('Jollies · Edit orders')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
   }
+  // The stock page (purchases, waste, stock counts): <web app link>?page=stock
+  if (e && e.parameter && e.parameter.page === 'stock') {
+    const st = HtmlService.createTemplateFromFile('Stock');
+    st.dashboardUrl = ScriptApp.getService().getUrl();
+    st.pinRequired = CONFIG.ORDER_PIN !== '';
+    return st.evaluate()
+      .setTitle('Jollies · Stock')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+  }
   const page = HtmlService.createTemplateFromFile('Index');
+  page.stockUrl = ScriptApp.getService().getUrl() + '?page=stock';
   page.orderUrl = ScriptApp.getService().getUrl() + '?page=order';
   page.editUrl = ScriptApp.getService().getUrl() + '?page=edit';
   page.refreshMinutes = CONFIG.REFRESH_MINUTES;
@@ -296,7 +309,9 @@ function dropdown_(range, fallback) {
 
 /** Label -> value on the Menu tab (column A label, column B value). */
 function menuValues_(book) {
-  const rows = book.getSheetByName('Menu').getRange('A1:B60').getDisplayValues();
+  // Only the menu part (rows 1-21), not the recipe card below it.
+  const sheet = book.getSheetByName('Menu & Recipes') || book.getSheetByName('Menu');
+  const rows = sheet.getRange('A1:B21').getDisplayValues();
   return rows.map(function (r) { return { label: clean_(r[0]), value: clean_(r[1]) }; }).filter(function (r) { return r.label; });
 }
 function num_(s) { const n = Number(String(s || '').replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; }
@@ -541,6 +556,120 @@ function updateOrder(pin, key, rows, change) {
     return { ok: true, id: newId, oldId: id, ship: newShipText, key: newId + '|' + newShipText, total: total, checks: checks };
   } catch (e) {
     return { ok: false, error: String(e && e.message ? e.message : e) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+/* =============================== Stock page =============================== */
+
+const STOCK_LOG_HEADER_ROW = 4;
+
+/** The Stock tab's item table (the one whose header row has "ON HAND"), read by header names. */
+function stockTable_(book) {
+  const sheet = book.getSheetByName('Stock') || book.getSheetByName('Inventory');
+  if (!sheet) throw new Error('The Stock tab was not found.');
+  const last = sheet.getLastRow(), width = sheet.getLastColumn();
+  const values = sheet.getRange(1, 1, last, width).getDisplayValues();
+  const hr = values.findIndex(function (r) { return r.some(function (c) { return /^on hand$/i.test(String(c).trim()); }); });
+  if (hr < 0) throw new Error('The Stock tab has no "ON HAND" column.');
+  const head = values[hr].map(function (h) { return String(h).trim(); });
+  const at = function (re) { return head.findIndex(function (h) { return re.test(h); }); };
+  const c = {
+    name: at(/^ingredient/i), unit: at(/^unit$/i), supplier: at(/^supplier/i), pack: at(/^pack size/i),
+    price: at(/^pack price/i), onHand: at(/^on hand$/i), status: at(/^status$/i), packs: at(/^packs to order/i),
+  };
+  const items = [];
+  for (let i = hr + 1; i < values.length; i++) {
+    const r = values[i], name = clean_(r[c.name]);
+    if (!name) continue;
+    const get = function (k) { return c[k] >= 0 ? clean_(r[c[k]]) : ''; };
+    items.push({
+      name: name, unit: get('unit'), supplier: get('supplier'), packSize: num_(get('pack')), packPrice: num_(get('price')),
+      onHand: num_(get('onHand')), status: get('status') || 'OK', packs: /^\d/.test(get('packs')) ? num_(get('packs')) : 0,
+    });
+  }
+  return items;
+}
+
+/** The last few Stock Log rows, newest first. */
+function recentStockLog_(sheet, count) {
+  const first = STOCK_LOG_HEADER_ROW + 1, n = Math.max(sheet.getLastRow() - STOCK_LOG_HEADER_ROW, 0);
+  if (!n) return [];
+  const rows = sheet.getRange(first, 1, n, 5).getDisplayValues()
+    .filter(function (r) { return r[0] || r[1]; })
+    .map(function (r) { return { date: r[0], item: r[1], type: r[2], qty: r[3], note: r[4] }; });
+  return rows.slice(-count).reverse();
+}
+
+/** Everything the stock page needs: items with stock and pack sizes, and the latest log rows. */
+function getStockForm() {
+  const book = SpreadsheetApp.openById(CONFIG.OPS);
+  const log = book.getSheetByName('Stock Log');
+  const tz = book.getSpreadsheetTimeZone();
+  return {
+    items: stockTable_(book),
+    recent: log ? recentStockLog_(log, 8) : [],
+    today: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'),
+  };
+}
+
+/**
+ * Saves one stock entry as a row on Stock Log.
+ * entry.type: 'buy' (packs x pack size, or units), 'waste' (units) or 'count' (what is on the
+ * shelf now: writes a Correction of counted minus the current On hand).
+ */
+function addStock(pin, entry) {
+  if (CONFIG.ORDER_PIN !== '' && String(pin || '') !== CONFIG.ORDER_PIN) return { ok: false, needPin: true };
+  const e = entry || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const book = SpreadsheetApp.openById(CONFIG.OPS);
+    const log = book.getSheetByName('Stock Log');
+    if (!log) throw new Error('The Stock Log tab was not found.');
+    const tz = book.getSpreadsheetTimeZone();
+    const item = stockTable_(book).find(function (x) { return x.name === e.item; });
+    if (!item) throw new Error('Choose an item from the list.');
+    const note = clean_(e.note);
+    let type, qty, auto;
+    if (e.type === 'buy') {
+      const packs = Number(e.packs) || 0, units = Number(e.units) || 0;
+      if (packs > 0 && !item.packSize) throw new Error('This item has no pack size on the Stock tab. Type the amount in ' + (item.unit || 'units') + ' instead.');
+      qty = packs > 0 ? packs * item.packSize : units;
+      if (!(qty > 0)) throw new Error('Type how many packs (or units) you bought.');
+      type = 'Received';
+      auto = packs > 0 ? 'Bought ' + packs + ' pack' + (packs === 1 ? '' : 's') + ' x ' + item.packSize + ' ' + item.unit : 'Bought';
+    } else if (e.type === 'waste') {
+      qty = Number(e.units) || 0;
+      if (!(qty > 0)) throw new Error('Type how much was thrown away.');
+      type = 'Waste'; auto = 'Waste';
+    } else if (e.type === 'count') {
+      if (e.counted === '' || e.counted == null || !isFinite(Number(e.counted)) || Number(e.counted) < 0) throw new Error('Type how much is on the shelf now.');
+      const counted = Number(e.counted);
+      qty = Math.round((counted - item.onHand) * 1000) / 1000;
+      if (qty === 0) return { ok: true, nochange: true, item: item.name, onHand: item.onHand, unit: item.unit };
+      type = 'Correction'; auto = 'Count: ' + counted + ' ' + item.unit + ' (was ' + item.onHand + ')';
+    } else {
+      throw new Error('Unknown entry type.');
+    }
+    const date = e.date ? Utilities.parseDate(e.date, tz, 'yyyy-MM-dd') : new Date();
+
+    // First empty row under the header (date, item, type and quantity all blank).
+    const first = STOCK_LOG_HEADER_ROW + 1, n = log.getMaxRows() - STOCK_LOG_HEADER_ROW;
+    const cells = log.getRange(first, 1, n, 4).getDisplayValues();
+    let row = 0;
+    for (let i = 0; i < n; i++) { if (cells[i].every(function (c) { return c === ''; })) { row = first + i; break; } }
+    if (!row) { log.insertRowsAfter(log.getMaxRows(), 50); row = first + n; }
+    log.getRange(row, 1, 1, 5).setValues([[date, item.name, type, qty, note ? auto + ' · ' + note : auto]]);
+    log.getRange(row, 1).setNumberFormat('ddd dd mmm yyyy');
+    SpreadsheetApp.flush();
+
+    const now = stockTable_(book).find(function (x) { return x.name === item.name; }) || item;
+    return { ok: true, item: item.name, type: type, qty: qty, unit: item.unit, onHand: now.onHand, status: now.status, row: row };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
   } finally {
     lock.releaseLock();
   }

@@ -14,6 +14,7 @@ the link: no claude.ai account and no access to the sheet files. It never change
    `.html`), delete what is there, and paste the contents of `Index.html`.
 4c. **Edit.html**: click **+** next to *Files* → **HTML**, name it exactly `Edit`, and paste the contents of `Edit.html`.
 4b. **Order.html**: click **+** next to *Files* → **HTML**, name it exactly `Order`, and paste the contents of `Order.html`.
+4d. **Stock.html**: click **+** next to *Files* → **HTML**, name it exactly `Stock`, and paste the contents of `Stock.html`.
 5. **Switch on fast loading**: in the left sidebar, click **+** next to **Services**, choose
    **Google Sheets API**, keep the identifier `Sheets`, and click **Add**. (Without it the dashboard
    still works, but loads much more slowly and shows "basic mode".)
@@ -59,6 +60,20 @@ dashboard's order numbers and the **Edit orders** button open the same page.
   to open it again. Adding or removing boxes is still done in the sheet.
 - The same `ORDER_PIN` protects saving.
 
+## Stock: purchases, waste and stock counts (phone)
+
+`<web app link>?page=stock` (or the **Stock** button on the dashboard). Pick an item, then:
+
+- **ซื้อเข้า (bought)**: type the number of packs. The page multiplies by the pack size on the Stock
+  tab and saves a *Received* row on Stock Log in the item's unit (g / ml / pcs). Items with no pack
+  size can be typed in units instead.
+- **นับสต็อก (count)**: type what is on the shelf. It saves a *Correction* of counted minus the
+  current On hand, so the sheet matches the shelf. Do one count per item when you start.
+- **ทิ้ง / เสีย (waste)**: type the amount thrown away; it saves a *Waste* row.
+
+The page also lists what to buy now (tap one to record buying it) and the latest Stock Log rows.
+The same `ORDER_PIN` protects saving. Purchases are not copied to Finance.
+
 ## Optional settings (top of Code.gs)
 
 - `ORDER_PIN: ''`: a PIN staff type once per browser session before saving orders (for example `'2580'`).
@@ -81,8 +96,8 @@ The link stays the same.
 - **Overview**: pieces to bake and confirmed revenue for the next batch, ROAS, budget used, and a
   "Needs attention" list.
 - **Operations**: next batch (ship every Monday and Thursday from the launch date in Settings; bake
-  and order cut-off the day before), what to bake by flavour, upcoming ship dates, orders, purchase
-  list, menu and recipe costs, inventory.
+  and order cut-off the day before), what to bake by flavour, upcoming ship dates, orders, the
+  'To buy now' list, menu and recipe costs (from the recipe card on Menu & Recipes), stock.
 - **Marketing**: ad spend, ROAS, click-through rate, engagement rate against targets; ads and posts.
 - **Finance**: cash per account, monthly cash in/out, budget vs actual, latest transactions.
 

@@ -90,7 +90,7 @@
   <header>
     <div class="top">
       <h1>Jollies Bakery Monitor</h1>
-      <div class="meta"><span id="updated">Loading from Google Sheets…</span><button class="btn" id="reload" type="button">Reload now</button><a class="btn" href="<?= editUrl ?>" style="text-decoration:none;color:var(--fg)">Edit orders</a><a class="btn" href="<?= orderUrl ?>" style="text-decoration:none;color:var(--fg);font-weight:600">+ New order</a></div>
+      <div class="meta"><span id="updated">Loading from Google Sheets…</span><button class="btn" id="reload" type="button">Reload now</button><a class="btn" href="<?= editUrl ?>" style="text-decoration:none;color:var(--fg)">Edit orders</a><a class="btn" href="<?= stockUrl ?>" style="text-decoration:none;color:var(--fg)">Stock</a><a class="btn" href="<?= orderUrl ?>" style="text-decoration:none;color:var(--fg);font-weight:600">+ New order</a></div>
     </div>
     <p class="lede">Next batch ships <b data-v="next.ship">—</b> and is baked <b data-v="next.bake">—</b>; orders are <b data-v="next.window">—</b> until <b data-v="next.cutoff">—</b>.
       <b data-v="batch.orders">—</b> orders so far, <b data-v="batch.unpaid">—</b> unpaid. <b data-v="stock.alerts">—</b> stock items need buying, and cash on hand is <b data-v="cash.total">—</b>.</p>
@@ -143,15 +143,15 @@
       <div class="scroll"><table><thead><tr><th>Batch (Mon/Thu)</th><th class="n">Orders</th><th class="n">Paid</th><th class="n">Unpaid</th><th class="n">Paid revenue (THB)</th><th class="n">Flavour mix to fix</th></tr></thead><tbody id="batches"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Purchase list</h2><span class="sub">Est. <b data-v="buy.cost">—</b> for <b data-v="buy.items">—</b> items</span></div>
       <div class="scroll"><table><thead><tr><th>Item</th><th>Supplier</th><th>Status</th><th class="n">Packs</th><th class="n">Est. THB</th><th>Order by</th></tr></thead><tbody id="purchase"></tbody></table></div>
-      <p class="note">Only items that are visible on the Inventory tab are listed.</p></div>
-    <div class="card"><div class="head"><h2>Menu &amp; pricing</h2><span class="sub">Cost uses your estimates on the Menu tab</span></div>
+      <p class="note">From the 'To buy now' list on the Stock tab. Record purchases on the <a href="<?= stockUrl ?>" style="color:inherit">Stock page</a>.</p></div>
+    <div class="card"><div class="head"><h2>Menu &amp; pricing</h2><span class="sub">Cost uses your estimates on the Menu &amp; Recipes tab</span></div>
       <div class="scroll"><table><thead><tr><th>Product</th><th class="n">Price</th><th class="n">Est. cost</th><th class="n">Profit</th><th class="n">Margin</th><th class="n">Max / batch</th><th>Notes</th></tr></thead><tbody id="menu"></tbody></table></div>
       <dl class="kv" id="menuNotes"></dl></div>
-    <div class="card"><div class="head"><h2>Recipes: real raw-material cost</h2><span class="sub">From the Recipes tab, at actual ingredient prices</span></div>
+    <div class="card"><div class="head"><h2>Recipes: real raw-material cost</h2><span class="sub">From the recipe card on the Menu &amp; Recipes tab, at actual ingredient prices</span></div>
       <div class="scroll"><table><thead><tr><th>Product</th><th class="n">Ingredients</th><th class="n">Real cost (THB)</th><th class="n">Your estimate (THB)</th><th>Per</th></tr></thead><tbody id="recipeCosts"></tbody></table></div>
       <select id="recipePick" aria-label="Recipe to show"></select>
       <div class="scroll"><table><thead><tr><th>Ingredient / packaging</th><th class="n">Qty per piece</th><th>Unit</th><th class="n">Cost (THB)</th></tr></thead><tbody id="recipe"></tbody></table></div></div>
-    <div class="card"><div class="head"><h2>Inventory</h2><span class="sub"><b data-v="stock.urgent">—</b> urgent · <b data-v="stock.reorder">—</b> to reorder · hidden rows left out</span></div>
+    <div class="card"><div class="head"><h2>Stock</h2><span class="sub"><b data-v="stock.urgent">—</b> urgent · <b data-v="stock.reorder">—</b> to reorder · hidden rows left out</span></div>
       <div class="scroll"><table><thead><tr><th>Item</th><th>Unit</th><th>Supplier</th><th class="n">THB / unit</th><th class="n">On hand</th><th class="n">Needed</th><th class="n">Left after</th><th class="n">Reorder at</th><th>Status</th></tr></thead><tbody id="inventory"></tbody></table></div></div>
   </section>
 
@@ -269,8 +269,11 @@ function buildModel(raw) {
     orders: tableRows(g('ops_orders'), 'Order ID', {rename: {'Order ID (Date-Order NO.)': 'Order ID', 'Qty (auto)': 'Qty'}, numPrefix: ['Madeleine ', 'Cookie '], num: ['Qty', 'Cookie', 'Unit price (THB)', 'Total price (THB)', 'Delivery fee (THB)', 'Order total (THB)']}),
     menu: tableRows(g('ops_menu'), 'Product', {stopAtBlank: true, num: ['Price (THB)', 'Est. cost incl. packaging (THB)', 'Profit per unit (THB)', 'Margin %', 'Shelf life (days)', 'Max units per batch']}),
     menuNotes: pairRows(g('menu_notes')),
-    recipes: tableRows(g('ops_recipes'), 'Product', {num: ['Qty per piece (packaging: per pack)', 'Cost per unit sold (THB)']}),
-    inventory: tableRows(g('ops_inventory'), 'Ingredient / packaging', {num: ['Cost per unit (THB)', 'ON HAND', 'Needed for active batch', 'Left after active batch', 'Reorder point']}),
+    // Recipe calc lists every ingredient slot of the recipe card; keep only the ones in use.
+    recipes: tableRows(g('ops_recipes'), 'Product', {num: ['Qty per piece (packaging: per pack)', 'Cost per unit sold (THB)']})
+      .filter((r) => r['Ingredient / packaging'] && Number(r['Qty per piece (packaging: per pack)']) > 0),
+    inventory: tableRows(g('ops_inventory'), 'Ingredient / packaging', {num: ['Cost per unit (THB)', 'ON HAND', 'Needed for upcoming orders', 'Left after upcoming orders', 'Reorder point'],
+      rename: {'Needed for active batch': 'Needed for upcoming orders', 'Left after active batch': 'Left after upcoming orders'}}),
     purchase: tableRows(g('ops_purchase'), 'Ingredient / packaging', {num: ['Packs to buy', 'Est. cost (THB)']}),
     ads: tableRows(g('mkt_ads'), 'Date', {dropExample: 'Notes', num: ['Spend (THB)', 'Impressions', 'Link clicks', 'Results (orders or chats)', 'Revenue from ads (THB)', 'ROAS']}),
     posts: tableRows(g('mkt_posts'), 'Post date', {dropExample: 'Notes and learnings', num: ['Views at 24 hours', 'Views at 7 days', 'Reach at 7 days', 'Likes', 'Comments', 'Shares', 'Saves', 'Engagement rate']}),
@@ -501,7 +504,7 @@ function render() {
   if (m.batch.unpaid) items.push([m.batch.unpaid + ' unpaid order(s) for the next batch (' + m.next.ship + '): chase before cut-off.', 'bad']);
   if (m.batch.noFlavour) items.push([m.batch.noFlavour + ' madeleine(s) in the next batch have no flavour chosen yet.', 'warn']);
   if (m.batch.noStyle) items.push([m.batch.noStyle + ' cookie(s) in the next batch have no style chosen yet.', 'warn']);
-  if (m.stock.urgent) items.push([m.stock.urgent + ' stock item(s) short for the active batch.', 'bad']);
+  if (m.stock.urgent) items.push([m.stock.urgent + ' stock item(s) short for upcoming orders.', 'bad']);
   if (m.stock.reorder) items.push([m.stock.reorder + ' stock item(s) at or below their reorder point.', 'warn']);
   const fi = m.batches.reduce((a, r) => a + r.flavourIssues, 0); if (fi) items.push([fi + ' order line(s) where the flavour mix does not add up.', 'warn']);
   m.budget.lines.filter((r) => Number(r['% Used']) >= 0.9).forEach((r) => items.push(['Budget for ' + r.Category + ' is ' + fmt(r['% Used'], 'pct') + ' used.', Number(r['% Used']) > 1 ? 'bad' : 'warn']));
@@ -550,14 +553,14 @@ function render() {
   fillTable('purchase', m.purchase.map((r) => [r['Ingredient / packaging'], r.Supplier, pill(r.Status, tone(r.Status)), [fmt(r['Packs to buy'], 'int'), 'n'], [fmt(r['Est. cost (THB)'], 'int'), 'n'], r['Order by']]), 6, 'Nothing to buy right now.');
   fillTable('menu', m.D.menu.map((r) => [r.Product, [fmt(r['Price (THB)'], 'int'), 'n'], [fmt(r['Est. cost incl. packaging (THB)']), 'n'], [fmt(r['Profit per unit (THB)']), 'n'], [fmt(r['Margin %'], 'pct'), 'n'], [fmt(r['Max units per batch'], 'int'), 'n'], r.Notes || '']), 7, 'No products on the Menu tab.');
   const dl = document.getElementById('menuNotes'); dl.replaceChildren(...m.D.menuNotes.flatMap((r) => [el('dt', r.Item), el('dd', r.Value)]));
-  fillTable('recipeCosts', m.recipeCosts.map((r) => [r.product, [fmt(r.n, 'int'), 'n'], [fmt(r.cost), 'n'], [r.estimate == null ? '—' : fmt(r.estimate), 'n'], r.basis]), 5, 'No recipes on the Recipes tab.');
+  fillTable('recipeCosts', m.recipeCosts.map((r) => [r.product, [fmt(r.n, 'int'), 'n'], [fmt(r.cost), 'n'], [r.estimate == null ? '—' : fmt(r.estimate), 'n'], r.basis]), 5, 'No recipes on the Menu & Recipes tab.');
   const rp = document.getElementById('recipePick'), names = m.recipeCosts.map((r) => r.product);
   rp.replaceChildren(...names.map((n) => new Option(n, n))); if (!names.includes(recipeView)) recipeView = names[0] || ''; rp.value = recipeView;
   fillTable('recipe', m.D.recipes.filter((r) => r.Product === recipeView).map((r) => { const q = r['Qty per piece (packaging: per pack)'];
     return [r['Ingredient / packaging'], [q == null ? '—' : q.toLocaleString('en-US', {maximumFractionDigits: 3}), 'n'], r.Unit, [fmt(r['Cost per unit sold (THB)']), 'n']]; }), 4, 'No ingredients listed.');
   const rank = (s) => /URGENT|SHORT/i.test(s) ? 0 : /REORDER/i.test(s) ? 1 : s ? 2 : 3;
   fillTable('inventory', m.D.inventory.slice().sort((a, b) => rank(a.STATUS) - rank(b.STATUS)).map((r) => [r['Ingredient / packaging'], r.Unit, r.Supplier,
-    [r['Cost per unit (THB)'] == null ? '—' : r['Cost per unit (THB)'].toFixed(3), 'n'], [fmt(r['ON HAND']), 'n'], [fmt(r['Needed for active batch']), 'n'], [fmt(r['Left after active batch']), 'n'], [fmt(r['Reorder point']), 'n'], pill(r.STATUS || 'Not tracked', tone(r.STATUS))]), 9, 'No items on the Inventory tab.');
+    [r['Cost per unit (THB)'] == null ? '—' : r['Cost per unit (THB)'].toFixed(3), 'n'], [fmt(r['ON HAND']), 'n'], [fmt(r['Needed for upcoming orders']), 'n'], [fmt(r['Left after upcoming orders']), 'n'], [fmt(r['Reorder point']), 'n'], pill(r.STATUS || 'Not tracked', tone(r.STATUS))]), 9, 'No items on the Stock tab.');
 
   [['roasStatus', m.ads.roas, m.targets.roas], ['ctrStatus', m.ads.ctr, m.targets.ctr], ['engStatus', m.posts.eng, m.targets.eng]].forEach(([id, a, t]) => { const n = document.getElementById(id); n.replaceChildren(); const s = status(a, t, m.targets.band); if (s) n.append(s); });
   fillTable('ads', m.D.ads.slice().sort((a, b) => (parseDate(b.Date) || 0) - (parseDate(a.Date) || 0)).map((r) => [r.Date, r.Platform, r.Campaign, [fmt(r['Spend (THB)'], 'int'), 'n'], [fmt(r.Impressions, 'int'), 'n'], [fmt(r['Link clicks'], 'int'), 'n'], [fmt(r['Results (orders or chats)'], 'int'), 'n'], [fmt(r['Revenue from ads (THB)'], 'int'), 'n'], [fmt(r.ROAS, 'x'), 'n'], r.Verdict]), 10, 'No ad days logged yet.');
