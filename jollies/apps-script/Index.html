@@ -312,7 +312,8 @@ function buildModel(raw) {
   // Madeleine flavours are the "Madeleine …" columns; cookie styles are the "Cookie …" columns
   // (the plain "Cookie" column is the order's cookie total).
   const keys = [...new Set(D.orders.flatMap((o) => Object.keys(o)))];
-  const flavours = keys.filter((k) => /^madeleine\s+/i.test(k)), styles = keys.filter((k) => /^cookie\s+/i.test(k));
+  const auto = (k) => /\(auto\)\s*$/i.test(k); // helper columns, not flavours
+  const flavours = keys.filter((k) => /^madeleine\s+/i.test(k) && !auto(k)), styles = keys.filter((k) => /^cookie\s+/i.test(k) && !auto(k));
   const piecesFor = (list) => {
     const madeRows = flavours.map((f) => ({item: f, kind: 'Madeleine', paid: 0, unpaid: 0}));
     const cookieRows = styles.map((f) => ({item: f, kind: 'Cookie', paid: 0, unpaid: 0}));

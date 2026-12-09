@@ -361,8 +361,8 @@ function getOrderForm() {
   const payments = dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.payment)), ['Unpaid', 'Paid']);
   return {
     items: itemInfo,
-    madeleines: o.head.filter(function (h) { return /^Madeleine\s+/i.test(h); }),
-    cookies: o.head.filter(function (h) { return /^Cookie\s+/i.test(h); }),
+    madeleines: o.head.filter(function (h) { return isPieceCol_(h) && /^Madeleine/i.test(h); }),
+    cookies: o.head.filter(function (h) { return isPieceCol_(h) && /^Cookie/i.test(h); }),
     perBox: { m: num_(value(/madeleines per gift set/i)) || 6, c: num_(value(/cookies per gift set/i)) || 2 },
     minBag: num_(value(/minimum pieces/i)) || 2,
     maxBag: num_(value(/maximum pieces/i)) || CONFIG.MAX_BAG_PIECES,
@@ -459,6 +459,12 @@ function addOrder(pin, order) {
 /* =============================== Order editing =============================== */
 
 /** Every order on the Orders tab, grouped by Order ID + FINAL ship date (one entry per order). */
+// A flavour / cookie-style column on Orders: "Madeleine …" or "Cookie …", but never an
+// automatic helper column (its header ends in "(auto)"), so the app cannot overwrite its formula.
+function isPieceCol_(h) {
+  return /^(Madeleine|Cookie)\s+/i.test(h) && !/\(auto\)\s*$/i.test(h);
+}
+
 function listOrders() {
   const o = ordersSheet_();
   const sheet = o.sheet, col = o.col, tz = o.book.getSpreadsheetTimeZone();
@@ -467,7 +473,7 @@ function listOrders() {
   const overrideVals = col(H.override) ? sheet.getRange(first, col(H.override), n, 1).getValues() : [];
   const payVals = col(H.paydate) ? sheet.getRange(first, col(H.paydate), n, 1).getValues() : [];
   const at = function (r, h) { const c = col(h); return c ? clean_(disp[r][c - 1]) : ''; };
-  const pieceCols = o.head.map(function (h, j) { return { h: h, j: j }; }).filter(function (x) { return /^(Madeleine|Cookie)\s+/i.test(x.h); });
+  const pieceCols = o.head.map(function (h, j) { return { h: h, j: j }; }).filter(function (x) { return isPieceCol_(x.h); });
   const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); });
   const map = {}, list = [];
   for (let i = 0; i < n; i++) {
@@ -541,7 +547,7 @@ function updateOrder(pin, key, rows, change) {
       if (rows.indexOf(line.row) < 0) return; // only rows of this order
       if (line.item !== undefined) put(line.row, H.item, line.item);
       Object.keys(line.pieces || {}).forEach(function (name) {
-        if (!/^(Madeleine|Cookie)\s+/i.test(name) || !col(name)) return;
+        if (!isPieceCol_(name) || !col(name)) return;
         const v = Number(line.pieces[name]) || 0;
         put(line.row, name, v > 0 ? v : '');
       });
