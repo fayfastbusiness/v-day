@@ -159,9 +159,11 @@ function chips(box, list, current, onPick) {
     b.onclick = () => onPick(o.value); return b;
   }));
 }
-function itemSummary(o) {
-  const count = {}; o.lines.forEach((l) => { count[l.item] = (count[l.item] || 0) + 1; });
-  return Object.keys(count).map((k) => (count[k] > 1 ? count[k] + ' × ' : '') + k).join(', ');
+// Each order line is one gift box or one bag of single pieces.
+const isBagItem = (name) => { const i = F && F.items.find((x) => x.name === name); return i ? i.kind === 'bag' : /single|piece|bag/i.test(name || ''); };
+function boxBag(o) {
+  const boxes = o.lines.filter((l) => !isBagItem(l.item)).length, bags = o.lines.length - boxes;
+  return [boxes ? boxes + ' กล่อง' : '', bags ? bags + ' ถุง' : ''].filter(Boolean).join(' · ') || '—';
 }
 
 /* ---------- list ---------- */
@@ -173,11 +175,14 @@ function renderList() {
     .filter((o) => !q || (o.id + ' ' + o.customer + ' ' + o.contact).toLowerCase().includes(q))
     .sort((a, b) => ((parseDay(a.ship) || 0) - (parseDay(b.ship) || 0)) || a.id.localeCompare(b.id));
   if (!list.length) { $('list').replaceChildren(el('div', 'ไม่พบออเดอร์', 'empty')); return; }
+  // Number each order within its ship date: #1, #2 … in the order shown.
+  const perShip = {};
   $('list').replaceChildren(...list.map((o) => {
+    const n = perShip[o.ship] = (perShip[o.ship] || 0) + 1;
     const b = el('button', null, 'order'); b.type = 'button';
-    const top = el('div', null, 'order-top'); top.append(el('span', o.id + ' · ' + (o.customer || '—'), 'order-id'), el('span', o.ship || '—', 'muted'));
+    const top = el('div', null, 'order-top'); top.append(el('span', '#' + n + ' · ' + o.id + ' · ' + (o.customer || '—'), 'order-id'), el('span', o.ship || '—', 'muted'));
     const pills = el('div', null, 'pills'); pills.append(el('span', o.payment || '—', 'pill ' + tone(o.payment)), el('span', o.production || '—', 'pill ' + tone(o.production)));
-    b.append(top, el('div', itemSummary(o), 'muted'), pills);
+    b.append(top, el('div', boxBag(o), 'order-id'), pills);
     b.onclick = () => openOrder(o.key);
     return b;
   }));
@@ -256,10 +261,13 @@ function stepper(value, label, onChange, min, max) {
 }
 function keepScroll(fn) { const y = window.scrollY; fn(); window.scrollTo(0, y); }
 function renderLines() {
-  $('eLines').replaceChildren(...ed.lines.map((ln, idx) => {
+  const total = {box: 0, bag: 0}; ed.lines.forEach((l) => { total[(F.items.find((i) => i.name === l.item) || {kind: 'bag'}).kind]++; });
+  const at = {box: 0, bag: 0};
+  $('eLines').replaceChildren(...ed.lines.map((ln) => {
     const info = F.items.find((i) => i.name === ln.item) || {kind: 'bag'};
     const card = el('div', null, 'card');
-    card.append(el('h2', (info.kind === 'box' ? 'กล่องที่ ' : 'ถุงที่ ') + (idx + 1)));
+    at[info.kind]++;
+    card.append(el('h2', (info.kind === 'box' ? 'กล่องที่ ' : 'ถุงที่ ') + at[info.kind] + '/' + total[info.kind]));
     const kinds = el('div', null, 'chips');
     chips(kinds, F.items.map((i) => ({value: i.name, label: i.name})), ln.item, (v) => { ln.item = v; keepScroll(renderLines); });
     card.append(kinds);

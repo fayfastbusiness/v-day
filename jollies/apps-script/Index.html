@@ -122,7 +122,8 @@
           <dt>Bake &amp; pack day</dt><dd data-v="next.bake">—</dd>
           <dt>Order cut-off</dt><dd data-v="next.cutoff">—</dd>
           <dt>Order window</dt><dd data-v="next.window">—</dd>
-          <dt>Orders in batch</dt><dd data-v="batch.orders">—</dd>
+          <dt>Order lines in batch</dt><dd data-v="batch.orders">—</dd>
+          <dt>Boxes / bags to pack</dt><dd data-v="batch.boxBag">—</dd>
           <dt>Paid</dt><dd data-v="batch.paid">—</dd>
           <dt>Unpaid (chase before cut-off)</dt><dd data-v="batch.unpaid">—</dd>
           <dt>Revenue confirmed (incl. delivery)</dt><dd data-v="batch.revenue">—</dd>
@@ -135,12 +136,12 @@
         <p class="note" id="bakeNote">—</p>
       </div>
     </div>
-    <div class="card"><div class="head"><h2>Orders: who gets what</h2><select id="orderFilter" aria-label="Which orders"></select></div>
-      <div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th class="n">Qty</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Address</th><th>Payment</th><th>Production</th><th class="n">Order total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
+    <div class="card"><div class="head"><h2>Orders: who gets what</h2><span class="sub" id="orderCount"></span><select id="orderFilter" aria-label="Which orders"></select></div>
+      <div class="scroll"><table><thead><tr><th class="n">#</th><th>Order</th><th>Customer</th><th>Item</th><th>Box / bag</th><th>Pieces inside</th><th>Ships</th><th>Delivery</th><th>Address</th><th>Payment</th><th>Production</th><th class="n">Order total (THB)</th></tr></thead><tbody id="orders"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Upcoming ship dates</h2><span class="sub">Every Monday and Thursday; bake and order cut-off the day before. Orders shipping Fri–Sun count with Thursday, Tue–Wed with Monday.</span></div>
-      <div class="scroll"><table><thead><tr><th>Ship date</th><th>Bake &amp; pack</th><th>Order cut-off</th><th>Orders</th><th class="n">Orders in</th><th class="n">Paid</th><th class="n">Unpaid</th></tr></thead><tbody id="schedule"></tbody></table></div></div>
+      <div class="scroll"><table><thead><tr><th>Ship date</th><th>Bake &amp; pack</th><th>Order cut-off</th><th>Orders</th><th class="n">Lines in</th><th class="n">Boxes</th><th class="n">Bags</th><th class="n">Paid</th><th class="n">Unpaid</th></tr></thead><tbody id="schedule"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>All orders by ship date</h2><span class="sub">Totals per batch</span></div>
-      <div class="scroll"><table><thead><tr><th>Batch (Mon/Thu)</th><th class="n">Orders</th><th class="n">Paid</th><th class="n">Unpaid</th><th class="n">Paid revenue (THB)</th><th class="n">Flavour mix to fix</th></tr></thead><tbody id="batches"></tbody></table></div></div>
+      <div class="scroll"><table><thead><tr><th>Batch (Mon/Thu)</th><th class="n">Orders</th><th class="n">Lines</th><th class="n">Boxes</th><th class="n">Bags</th><th class="n">Paid</th><th class="n">Unpaid</th><th class="n">Paid revenue (THB)</th><th class="n">Flavour mix to fix</th></tr></thead><tbody id="batches"></tbody></table></div></div>
     <div class="card"><div class="head"><h2>Purchase list</h2><span class="sub">Est. <b data-v="buy.cost">—</b> for <b data-v="buy.items">—</b> items</span></div>
       <div class="scroll"><table><thead><tr><th>Item</th><th>Supplier</th><th>Status</th><th class="n">Packs</th><th class="n">Est. THB</th><th>Order by</th></tr></thead><tbody id="purchase"></tbody></table></div>
       <p class="note">From the 'To buy now' list on the Stock tab. Record purchases on the <a href="<?= stockUrl ?>" style="color:inherit">Stock page</a>.</p></div>
@@ -234,6 +235,11 @@ const tone = (s) => { s = String(s || '').toUpperCase();
   return /URGENT|SHORT|UNPAID|CANCEL|ISSUE|OFF/.test(s) ? 'bad' : /REORDER|PENDING|WATCH/.test(s) ? 'warn' : /OK|PAID|SHIPPED|DONE|ON TARGET|BAKED|PACKED|OPEN/.test(s) ? 'ok' : ''; };
 const isPaid = (o) => /^paid$/i.test(o['Payment status'] || '');
 const isVoid = (o) => /cancel|refund/i.test(o['Payment status'] || '');
+// Each order line is one gift box or one bag of single pieces.
+const isBag = (o) => /single|piece|bag/i.test(o.Item || '');
+const lineQty = (o) => Number(o.Qty) || 1;
+const boxBag = (list) => list.reduce((a, o) => { a[isBag(o) ? 'bags' : 'boxes'] += lineQty(o); return a; }, {boxes: 0, bags: 0});
+const boxBagText = (c) => [c.boxes ? c.boxes + ' box' + (c.boxes === 1 ? '' : 'es') : '', c.bags ? c.bags + ' bag' + (c.bags === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || '—';
 const sumBy = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
 
 /* ===================== Turning sheet cells into rows ===================== */
@@ -303,7 +309,7 @@ function buildModel(raw) {
     const bake = new Date(d); bake.setDate(bake.getDate() - 1);
     const cut = new Date(bake); cut.setHours(ch, cm, 0, 0);
     const key = fmtDay(d), mine = live.filter((o) => batchOf(o) === key), paid = mine.filter(isPaid).length;
-    schedule.push({ship: key, bake: fmtDay(bake), cutoff: fmtDay(cut) + ' ' + pad(ch) + ':' + pad(cm), window: cut > now ? 'open' : 'closed', orders: mine.length, paid, unpaid: mine.length - paid});
+    schedule.push({ship: key, bake: fmtDay(bake), cutoff: fmtDay(cut) + ' ' + pad(ch) + ':' + pad(cm), window: cut > now ? 'open' : 'closed', orders: mine.length, paid, unpaid: mine.length - paid, ...boxBag(mine)});
   }
   const next = schedule[0] || {};
 
@@ -338,7 +344,7 @@ function buildModel(raw) {
     const b = new Date(t); b.setDate(b.getDate() - 1); bakeBatches.push({ship: k, bake: fmtDay(b)});
   });
   bakeBatches.sort((a, b) => parseDate(a.ship) - parseDate(b.ship));
-  bakeBatches.forEach((b) => { const l = live.filter((o) => batchOf(o) === b.ship); b.orders = l.length; b.pieces = piecesFor(l); });
+  bakeBatches.forEach((b) => { const l = live.filter((o) => batchOf(o) === b.ship); b.orders = l.length; b.pieces = piecesFor(l); Object.assign(b, boxBag(l)); });
   // Order total is on each order's first row only, already rounded to whole baht and including delivery.
   const value = (o) => Number(o['Order total (THB)']) || 0;
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 6);
@@ -347,13 +353,13 @@ function buildModel(raw) {
     revenue: mine.filter(isPaid).reduce((a, o) => a + value(o), 0), unpaidValue: mine.filter((o) => !isPaid(o)).reduce((a, o) => a + value(o), 0),
     piecesPaid: allPieces.reduce((a, p) => a + p.paid, 0), madeleines: allPieces.filter((p) => p.kind === 'Madeleine').reduce((a, p) => a + p.total, 0),
     cookies: allPieces.filter((p) => p.kind === 'Cookie').reduce((a, p) => a + p.total, 0), noFlavour: noFlavour.paid + noFlavour.unpaid,
-    noStyle: noStyle.missing ? noStyle.paid + noStyle.unpaid : 0};
+    noStyle: noStyle.missing ? noStyle.paid + noStyle.unpaid : 0, ...boxBag(mine)};
 
   // All batches.
   const byShip = new Map();
   live.forEach((o) => {
-    const k = batchOf(o) || '(no date)', r = byShip.get(k) || {ship: k, orders: 0, paid: 0, unpaid: 0, revenue: 0, flavourIssues: 0};
-    r.orders++; if (isPaid(o)) { r.paid++; r.revenue += value(o); } else r.unpaid++;
+    const k = batchOf(o) || '(no date)', r = byShip.get(k) || {ship: k, orders: 0, paid: 0, unpaid: 0, revenue: 0, flavourIssues: 0, boxes: 0, bags: 0, ids: new Set()};
+    r.orders++; r[isBag(o) ? 'bags' : 'boxes'] += lineQty(o); r.ids.add(o['Order ID']); if (isPaid(o)) { r.paid++; r.revenue += value(o); } else r.unpaid++;
     const fc = o['Flavour check'] || ''; if (fc && !/^ok$/i.test(fc) && !/no flavours/i.test(fc)) r.flavourIssues++;
     byShip.set(k, r);
   });
@@ -407,7 +413,7 @@ const V = {
   'batch.orders': (m) => fmt(m.batch.orders, 'int'), 'batch.paid': (m) => fmt(m.batch.paid, 'int'), 'batch.unpaid': (m) => fmt(m.batch.unpaid, 'int'),
   'batch.revenue': (m) => fmt(m.batch.revenue, 'thb'), 'batch.unpaidValue': (m) => fmt(m.batch.unpaidValue, 'thb'), 'batch.piecesPaid': (m) => fmt(m.batch.piecesPaid, 'int'),
   'batch.madeleines': (m) => fmt(m.batch.madeleines, 'int'), 'batch.cookies': (m) => fmt(m.batch.cookies, 'int'), 'batch.noFlavour': (m) => fmt(m.batch.noFlavour, 'int'), 'batch.noStyle': (m) => fmt(m.batch.noStyle, 'int'),
-  'week.orders': (m) => fmt(m.week.orders, 'int'), 'week.revenue': (m) => fmt(m.week.revenue, 'thb'),
+  'batch.boxBag': (m) => boxBagText(m.batch), 'week.orders': (m) => fmt(m.week.orders, 'int'), 'week.revenue': (m) => fmt(m.week.revenue, 'thb'),
   'stock.alerts': (m) => fmt(m.stock.alerts, 'int'), 'stock.urgent': (m) => fmt(m.stock.urgent, 'int'), 'stock.reorder': (m) => fmt(m.stock.reorder, 'int'),
   'buy.cost': (m) => fmt(m.buy.cost, 'thb'), 'buy.items': (m) => fmt(m.buy.items, 'int'),
   'ads.spend': (m) => fmt(m.ads.spend, 'thb'), 'ads.revenue': (m) => fmt(m.ads.revenue, 'thb'), 'ads.results': (m) => fmt(m.ads.results, 'int'), 'ads.roas': (m) => fmt(m.ads.roas, 'x'), 'ads.ctr': (m) => fmt(m.ads.ctr, 'pct2'),
@@ -516,14 +522,14 @@ function render() {
 
   // Bake bars
   const bsel = document.getElementById('bakeBatch');
-  bsel.replaceChildren(...m.bakeBatches.map((b, i) => new Option('Ships ' + b.ship.slice(0, 10) + (i === 0 ? ' (next)' : '') + ' · ' + b.orders + ' line' + (b.orders === 1 ? '' : 's'), b.ship)));
+  bsel.replaceChildren(...m.bakeBatches.map((b, i) => new Option('Ships ' + b.ship.slice(0, 10) + (i === 0 ? ' (next)' : '') + ' · ' + boxBagText(b), b.ship)));
   if (!m.bakeBatches.some((b) => b.ship === bakeView)) bakeView = (m.bakeBatches[0] || {}).ship || '';
   bsel.value = bakeView;
   const shown = m.bakeBatches.find((b) => b.ship === bakeView);
   const bk = (shown ? shown.pieces : m.pieces).filter((p) => p.total > 0 || !p.missing);
   const box = document.getElementById('bake');
   const sumK = (kind, missing) => bk.filter((p) => p.kind === kind && (missing == null || !!p.missing === missing)).reduce((a, p) => a + p.total, 0);
-  document.getElementById('bakeNote').textContent = fmt(sumK('Madeleine'), 'int') + ' madeleines and ' + fmt(sumK('Cookie'), 'int') + ' cookies, still to choose: '
+  document.getElementById('bakeNote').textContent = (shown ? boxBagText(shown) + ' to pack. ' : '') + fmt(sumK('Madeleine'), 'int') + ' madeleines and ' + fmt(sumK('Cookie'), 'int') + ' cookies, still to choose: '
     + fmt(sumK('Madeleine', true), 'int') + ' madeleine flavours and ' + fmt(sumK('Cookie', true), 'int') + ' cookie styles.';
   if (!bk.some((p) => p.total)) box.replaceChildren(el('span', 'No orders for this batch yet.', 'note'));
   else {
@@ -536,8 +542,8 @@ function render() {
     bars(box, rows, Math.max(1, ...bk.map((p) => p.total)));
   }
 
-  fillTable('schedule', m.schedule.map((r) => [r.ship, r.bake, r.cutoff, pill(r.window, r.window === 'open' ? 'ok' : ''), [fmt(r.orders, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n']]), 7, 'No ship dates ahead.');
-  fillTable('batches', m.batches.map((r) => [r.ship, [fmt(r.orders, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n'], [fmt(r.revenue, 'int'), 'n'], [fmt(r.flavourIssues, 'int'), 'n']]), 6, 'No orders yet.');
+  fillTable('schedule', m.schedule.map((r) => [r.ship, r.bake, r.cutoff, pill(r.window, r.window === 'open' ? 'ok' : ''), [fmt(r.orders, 'int'), 'n'], [fmt(r.boxes, 'int'), 'n'], [fmt(r.bags, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n']]), 9, 'No ship dates ahead.');
+  fillTable('batches', m.batches.map((r) => [r.ship, [fmt(r.ids.size, 'int'), 'n'], [fmt(r.orders, 'int'), 'n'], [fmt(r.boxes, 'int'), 'n'], [fmt(r.bags, 'int'), 'n'], [fmt(r.paid, 'int'), 'n'], [fmt(r.unpaid, 'int'), 'n'], [fmt(r.revenue, 'int'), 'n'], [fmt(r.flavourIssues, 'int'), 'n']]), 9, 'No orders yet.');
 
   // Orders with filter
   const sel = document.getElementById('orderFilter');
@@ -548,8 +554,23 @@ function render() {
   const list = m.D.orders.filter((o) => orderView === 'all' || (orderView === 'upcoming' ? (parseDate(o['FINAL ship date']) || today) >= today : o['FINAL ship date'] === orderView))
     .sort((a, b) => ((parseDate(a['FINAL ship date']) || 0) - (parseDate(b['FINAL ship date']) || 0)) || String(a['Order ID']).localeCompare(String(b['Order ID'])));
   const editLink = (o) => { const a = el('a', o['Order ID']); a.href = EDIT_URL + '&key=' + encodeURIComponent(o['Order ID'] + '|' + (o['FINAL ship date'] || '')); a.style.color = 'inherit'; a.title = 'Edit this order'; return a; };
-  fillTable('orders', list.map((o) => [editLink(o), o['Customer name'] || '—', o.Item, [fmt(o.Qty, 'int'), 'n'], piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—', o.Address || '—',
-      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [o['Order total (THB)'] != null ? fmt(o['Order total (THB)'], 'int') : '', 'n']]), 11, 'No orders for this choice.');
+  // # = the order's number within its bake batch; "Box 2/5" = this line out of the order's boxes.
+  const seq = new Map(), perBatch = new Map(), tally = new Map(), seen = new Map();
+  list.forEach((o) => {
+    const key = o['Order ID'] + '|' + (o['FINAL ship date'] || ''), b = batchOf(o) || '';
+    if (!seq.has(key)) { const n = (perBatch.get(b) || 0) + 1; perBatch.set(b, n); seq.set(key, n); }
+    const t = tally.get(key) || {boxes: 0, bags: 0}; t[isBag(o) ? 'bags' : 'boxes'] += lineQty(o); tally.set(key, t);
+  });
+  const lineCell = (o) => {
+    const key = o['Order ID'] + '|' + (o['FINAL ship date'] || ''), kind = isBag(o) ? 'bags' : 'boxes';
+    const s2 = seen.get(key) || {boxes: 0, bags: 0}; s2[kind] += lineQty(o); seen.set(key, s2);
+    const of = tally.get(key)[kind], at = s2[kind];
+    return (kind === 'bags' ? 'Bag ' : 'Box ') + (lineQty(o) > 1 ? (at - lineQty(o) + 1) + '–' + at : at) + '/' + of;
+  };
+  const tot = boxBag(list);
+  document.getElementById('orderCount').textContent = seq.size + ' orders · ' + boxBagText(tot);
+  fillTable('orders', list.map((o) => [[String(seq.get(o['Order ID'] + '|' + (o['FINAL ship date'] || ''))), 'n'], editLink(o), o['Customer name'] || '—', o.Item, lineCell(o), piecesCell(o), o['FINAL ship date'], o['Delivery method'] || '—', o.Address || '—',
+      pill(o['Payment status'] || '—', tone(o['Payment status'])), pill(o['Production status'] || '—', tone(o['Production status'])), [o['Order total (THB)'] != null ? fmt(o['Order total (THB)'], 'int') : '', 'n']]), 12, 'No orders for this choice.');
 
   fillTable('purchase', m.purchase.map((r) => [r['Ingredient / packaging'], r.Supplier, pill(r.Status, tone(r.Status)), [fmt(r['Packs to buy'], 'int'), 'n'], [fmt(r['Est. cost (THB)'], 'int'), 'n'], r['Order by']]), 6, 'Nothing to buy right now.');
   fillTable('menu', m.D.menu.map((r) => [r.Product, [fmt(r['Price (THB)'], 'int'), 'n'], [fmt(r['Est. cost incl. packaging (THB)']), 'n'], [fmt(r['Profit per unit (THB)']), 'n'], [fmt(r['Margin %'], 'pct'), 'n'], [fmt(r['Max units per batch'], 'int'), 'n'], r.Notes || '']), 7, 'No products on the Menu tab.');
