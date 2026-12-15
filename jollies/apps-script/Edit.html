@@ -124,6 +124,7 @@
       <label class="field">ชื่อลูกค้า<input id="eCustomer"></label>
       <label class="field">LINE / เบอร์โทร<input id="eContact"></label>
       <label class="field">ส่วนลด (%)<input id="eDiscount" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0"></label>
+      <label class="field" id="ePaperRow" hidden>ถุงกระดาษ (ใบ, ทั้งออเดอร์)<input id="ePaperBags" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
       <label class="field">หมายเหตุ<textarea id="eNotes"></textarea></label>
     </div>
 
@@ -202,6 +203,7 @@ function openOrder(key) {
   $('eFee').value = Number(String(ed.fee).replace(/[^0-9.]/g, '')) || 0;
   $('eTracking').value = ed.tracking; $('eAddress').value = ed.address; $('eCustomer').value = ed.customer;
   $('eContact').value = ed.contact; $('eDiscount').value = Number(String(ed.discount).replace(/[^0-9.]/g, '')) || ''; $('eNotes').value = ed.notes;
+  $('ePaperRow').hidden = !F.hasPaperBags; $('ePaperBags').value = cur.paperBags || '';
   $('eShipOther').value = ''; $('ePayDate').value = ed.payDate || '';
   $('saved').hidden = true; $('saveErr').hidden = true;
   $('listView').hidden = true; $('editView').hidden = false; $('bar').hidden = false;
@@ -319,6 +321,7 @@ $('save').onclick = () => {
     payment: ed.payment, payDate: $('ePayDate').value, production: ed.production, shipDate: ed.shipDate, delivery: ed.delivery,
     fee: Number($('eFee').value) || 0, tracking: $('eTracking').value, address: $('eAddress').value,
     customer: $('eCustomer').value, contact: $('eContact').value, discount: Number($('eDiscount').value) || 0, notes: $('eNotes').value,
+    paperBags: F.hasPaperBags ? Number($('ePaperBags').value) || 0 : undefined,
     lines: ed.lines.map((l) => ({row: l.row, item: l.item, pieces: l.pieces})),
   };
   if (!change.customer.trim()) { $('saveErr').hidden = false; $('saveErr').textContent = 'กรุณาใส่ชื่อลูกค้า'; return; }

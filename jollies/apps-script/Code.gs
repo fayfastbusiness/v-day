@@ -368,6 +368,7 @@ function getOrderForm() {
     maxBag: num_(value(/maximum pieces/i)) || CONFIG.MAX_BAG_PIECES,
     piecePrice: { m: num_(value(/single madeleine/i)), c: num_(value(/single cookie/i)) },
     hasDiscount: o.head.some(function (h) { return /^(special )?discount/i.test(h); }),
+    hasPaperBags: paperCol_(o) > 0,
     deliveries: dropdown_(o.sheet.getRange(ORDERS_HEADER_ROW + 1, o.col(H.delivery)), ['Pickup', 'Grab Express', 'Thai Post', 'Other courier']),
     payments: payments.filter(function (p) { return !/refund|cancel/i.test(p); }),
     paymentsAll: payments,
@@ -418,6 +419,7 @@ function addOrder(pin, order) {
     const now = new Date();
     const override = order.shipDate ? Utilities.parseDate(order.shipDate, tz, 'yyyy-MM-dd') : '';
     const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); }) + 1;
+    const paperCol = paperCol_(o), paper = Math.max(0, Math.round(Number(order.paperBags) || 0));
     lines.forEach(function (line, k) {
       const row = free[k];
       const put = function (h, v) { const c = typeof h === 'number' ? h : col(h); if (c) sheet.getRange(row, c).setValue(v); };
@@ -435,6 +437,7 @@ function addOrder(pin, order) {
       put(H.payment, order.payment || 'Unpaid');
       put(H.production, 'Pending');
       if (k === 0) { put(H.address, clean_(order.address)); put(H.notes, clean_(order.notes)); }
+      if (paperCol) put(paperCol, k === 0 && paper > 0 ? paper : '');
     });
     SpreadsheetApp.flush();
 
@@ -461,6 +464,9 @@ function addOrder(pin, order) {
 /** Every order on the Orders tab, grouped by Order ID + FINAL ship date (one entry per order). */
 // A flavour / cookie-style column on Orders: "Madeleine …" or "Cookie …", but never an
 // automatic helper column (its header ends in "(auto)"), so the app cannot overwrite its formula.
+// The Orders column where the paper bags (ถุงกระดาษ) for the whole order are typed, on its first row.
+function paperCol_(o) { return o.head.findIndex(function (h) { return /^paper bags/i.test(h); }) + 1; }
+
 function isPieceCol_(h) {
   return /^(Madeleine|Cookie)\s+/i.test(h) && !/\(auto\)\s*$/i.test(h);
 }
@@ -475,6 +481,7 @@ function listOrders() {
   const at = function (r, h) { const c = col(h); return c ? clean_(disp[r][c - 1]) : ''; };
   const pieceCols = o.head.map(function (h, j) { return { h: h, j: j }; }).filter(function (x) { return isPieceCol_(x.h); });
   const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); });
+  const paperIdx = paperCol_(o) - 1;
   const map = {}, list = [];
   for (let i = 0; i < n; i++) {
     const id = at(i, H.id);
@@ -490,10 +497,11 @@ function listOrders() {
         discount: discountCol >= 0 ? clean_(disp[i][discountCol]) : '', total: at(i, H.total),
         auto: at(i, H.auto), override: ov instanceof Date ? Utilities.formatDate(ov, tz, 'yyyy-MM-dd') : '',
         payDate: payVals[i] && payVals[i][0] instanceof Date ? Utilities.formatDate(payVals[i][0], tz, 'yyyy-MM-dd') : '',
-        ordered: at(i, H.date), lines: [],
+        ordered: at(i, H.date), paperBags: 0, lines: [],
       };
       list.push(ord);
     }
+    if (paperIdx >= 0) ord.paperBags += Number(disp[i][paperIdx]) || 0;
     const pieces = {};
     pieceCols.forEach(function (x) { const v = Number(disp[i][x.j]) || 0; if (v) pieces[x.h] = v; });
     ord.lines.push({ row: first + i, item: at(i, H.item), pieces: pieces, check: at(i, H.check) });
@@ -523,6 +531,7 @@ function updateOrder(pin, key, rows, change) {
     });
     const put = function (r, h, v) { const c = typeof h === 'number' ? h : col(h); if (c && v !== undefined) sheet.getRange(r, c).setValue(v); };
     const discountCol = o.head.findIndex(function (h) { return /^(special )?discount/i.test(h); }) + 1;
+    const paperCol = paperCol_(o);
     const c = change || {};
     rows.forEach(function (r, k) {
       // Whole-order fields go on every row of the order.
@@ -536,6 +545,8 @@ function updateOrder(pin, key, rows, change) {
       // Payment date: the day the money came in, when that was after the order (Finance uses it).
       if (c.payDate !== undefined && col(H.paydate)) put(r, H.paydate, c.payDate ? Utilities.parseDate(c.payDate, tz, 'yyyy-MM-dd') : '');
       // Delivery fee, address, notes and tracking live on the order's first row.
+      // Paper bags: the whole order's count on its first row, blank on the others.
+      if (c.paperBags !== undefined && paperCol) { const pb = Math.max(0, Math.round(Number(c.paperBags) || 0)); put(r, paperCol, k === 0 && pb > 0 ? pb : ''); }
       if (k === 0) {
         if (c.fee !== undefined) put(r, H.fee, Number(c.fee) || 0);
         if (c.address !== undefined) put(r, H.address, clean_(c.address));

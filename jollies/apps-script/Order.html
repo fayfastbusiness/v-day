@@ -103,6 +103,7 @@
       <h2>การชำระเงิน</h2>
       <div class="chips" id="payment"></div>
       <label class="field" id="discountRow" hidden>ส่วนลด (%)<input id="discount" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0"></label>
+      <label class="field" id="paperRow" hidden>ถุงกระดาษ (ใบ, ทั้งออเดอร์)<input id="paperBags" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
       <label class="field">หมายเหตุ<textarea id="notes"></textarea></label>
     </div>
     <div id="saveErr" class="err" hidden></div>
@@ -243,6 +244,7 @@ function start() {
     let savedPin = ''; try { savedPin = sessionStorage.getItem('jb-order-pin') || ''; } catch (e) {}
     $('pinCard').hidden = !PIN_REQUIRED || !!savedPin; $('pin').value = savedPin;
     if (F.hasDiscount) $('discountRow').hidden = false;
+    if (F.hasPaperBags) $('paperRow').hidden = false;
     delivery = F.deliveries[0] || ''; payment = F.payments[0] || ''; ship = '';
     lines = [newLine()]; renderAll();
   }).withFailureHandler((e) => { $('loading').hidden = true; $('loadErr').hidden = false; $('loadErr').textContent = 'โหลดเมนูไม่ได้: ' + (e && e.message ? e.message : e); }).getOrderForm();
@@ -262,7 +264,7 @@ $('save').onclick = () => {
   if (!$('customer').value.trim()) { $('saveErr').hidden = false; $('saveErr').textContent = 'กรุณาใส่ชื่อลูกค้า'; $('customer').focus(); return; }
   const order = {
     customer: $('customer').value, contact: $('contact').value, address: $('address').value, notes: $('notes').value,
-    delivery, payment, fee: Number($('fee').value) || 0, discount: Number($('discount').value) || 0, shipDate: ship,
+    delivery, payment, fee: Number($('fee').value) || 0, discount: Number($('discount').value) || 0, paperBags: Number($('paperBags').value) || 0, shipDate: ship,
     lines: lines.flatMap((ln) => Array.from({length: Math.max(1, ln.qty || 1)}, () => ({item: ln.item, pieces: ln.pieces}))),
   };
   $('save').disabled = true; $('save').textContent = 'กำลังบันทึก…';
@@ -285,7 +287,7 @@ $('save').onclick = () => {
 };
 $('again').onclick = () => {
   ['customer', 'contact', 'address', 'notes'].forEach((id) => { $(id).value = ''; });
-  $('fee').value = 0; $('discount').value = ''; $('shipOther').value = '';
+  $('fee').value = 0; $('discount').value = ''; $('paperBags').value = ''; $('shipOther').value = '';
   delivery = F.deliveries[0] || ''; payment = F.payments[0] || ''; ship = ''; lines = [newLine()];
   $('done').hidden = true; $('form').hidden = false; $('bar').hidden = false; renderAll(); window.scrollTo(0, 0);
 };
