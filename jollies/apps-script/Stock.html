@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Jollies · Stock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Noto+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f3ef; --panel: #fffdfa; --line: #e6ddd2; --fg: #2a2420; --muted: #74685e;
+    --accent: #b5552f; --accent-ink: #fff; --accent-soft: #f6e3d9;
+    --ok: #12782f; --ok-bg: #e3f3e1; --warn: #9a6400; --warn-bg: #fdf0cf; --bad: #b42828; --bad-bg: #fbe2e0;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161311; --panel: #201c19; --line: #3a332d; --fg: #f1ebe5; --muted: #b3a79c;
+      --accent: #e0835c; --accent-ink: #1b1411; --accent-soft: #3b271d;
+      --ok: #5cc95c; --ok-bg: #1d301c; --warn: #f2c35a; --warn-bg: #3a2f14; --bad: #f08080; --bad-bg: #3d1f1f; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 "Noto Sans Thai", Inter, system-ui, sans-serif; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-left)) 40px; display: grid; gap: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h1 { font: 500 24px/1.1 Fraunces, Georgia, serif; margin: 0; }
+  h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  a.link { color: var(--accent); font-size: 14px; text-decoration: none; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+  label.field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+  input, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; width: 100%; min-width: 0; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .chip { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 12px; padding: 10px 6px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .info div { background: var(--bg); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .info span { display: block; font-size: 12px; color: var(--muted); }
+  .info b { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .calc { font-size: 14px; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .save { font: inherit; font-weight: 600; font-size: 16px; border: 0; border-radius: 12px; padding: 14px 20px; background: var(--accent); color: var(--accent-ink); cursor: pointer; width: 100%; }
+  .save:disabled { opacity: .6; }
+  .err { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .okmsg { background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .loading { text-align: center; color: var(--muted); padding: 40px 0; }
+  ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  ul.list li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; min-width: 0; }
+  ul.list li:first-child { border-top: 0; }
+  ul.list button { font: inherit; text-align: left; background: none; border: 0; color: var(--fg); padding: 0; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+  ul.list small { display: block; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Stock</h1>
+    <a class="link" href="<?= dashboardUrl ?>">Dashboard →</a>
+  </header>
+
+  <div id="loading" class="loading">กำลังโหลดรายการวัตถุดิบ…</div>
+  <div id="loadErr" class="err" hidden></div>
+
+  <form id="form" hidden autocomplete="off">
+    <div class="card">
+      <div class="chips" role="group" aria-label="ประเภท">
+        <button type="button" class="chip" data-mode="buy" aria-pressed="true">ซื้อเข้า</button>
+        <button type="button" class="chip" data-mode="count" aria-pressed="false">นับสต็อก</button>
+        <button type="button" class="chip" data-mode="waste" aria-pressed="false">ทิ้ง / เสีย</button>
+      </div>
+      <label class="field">วัตถุดิบ / แพ็กเกจจิ้ง<select id="item"></select></label>
+      <div class="info">
+        <div><span>มีอยู่ (ในระบบ)</span><b id="iOn">—</b></div>
+        <div><span>1 แพ็ก =</span><b id="iPack">—</b></div>
+        <div><span>สถานะ</span><b id="iStatus">—</b></div>
+      </div>
+
+      <div id="buyBox" class="row2">
+        <label class="field">จำนวนที่ซื้อ (แพ็ก)<input id="packs" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label class="field"><span>หรือใส่เป็น <span class="u">units</span></span><input id="buyUnits" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+      </div>
+      <label class="field" id="countBox" hidden><span>นับได้จริงตอนนี้ (<span class="u">units</span>)</span><input id="counted" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label class="field" id="wasteBox" hidden><span>ทิ้ง / เสีย (<span class="u">units</span>)</span><input id="wasteUnits" type="number" inputmode="decimal" min="0" step="any"></label>
+      <div id="calc" class="calc" hidden></div>
+
+      <div class="row2">
+        <label class="field">วันที่<input id="date" type="date"></label>
+        <label class="field">หมายเหตุ<input id="note" type="text" placeholder="เช่น ร้าน / ราคา"></label>
+      </div>
+      <label class="field" id="pinCard" hidden>รหัสพนักงาน (PIN)<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+      <div id="saveErr" class="err" hidden></div>
+      <div id="saveOk" class="okmsg" hidden></div>
+      <button class="save" id="save" type="submit">บันทึก</button>
+    </div>
+
+    <div class="card">
+      <h2>ต้องซื้อตอนนี้ <span class="muted" id="buyCount"></span></h2>
+      <ul class="list" id="toBuy"></ul>
+      <p class="muted" style="margin:0">แตะชื่อเพื่อบันทึกการซื้อ · คำนวณจากออเดอร์ที่จะส่งทั้งหมด (ตั้งค่าใน tab Stock)</p>
+    </div>
+
+    <div class="card">
+      <h2>บันทึกล่าสุด</h2>
+      <ul class="list" id="recent"></ul>
+    </div>
+  </form>
+</div>
+
+<script>
+var PIN_REQUIRED = '<?= pinRequired ?>' === 'true';
+const $ = (id) => document.getElementById(id);
+let F = null, mode = 'buy';
+const n = (v, d = 2) => (Number(v) || 0).toLocaleString('en-US', {maximumFractionDigits: d});
+const tone = (s) => /URGENT|SHORT/i.test(s) ? 'bad' : /REORDER/i.test(s) ? 'warn' : 'ok';
+const pill = (s) => { const b = document.createElement('span'); b.className = 'pill ' + tone(s); b.textContent = /URGENT/i.test(s) ? 'ขาด' : /REORDER/i.test(s) ? 'ควรซื้อ' : 'พอ'; b.title = s; return b; };
+const cur = () => F && F.items.find((x) => x.name === $('item').value);
+
+function draw() {
+  const sel = $('item'), keep = sel.value;
+  const need = F.items.filter((x) => tone(x.status) !== 'ok'), rest = F.items.filter((x) => tone(x.status) === 'ok');
+  const group = (label, list) => { const g = document.createElement('optgroup'); g.label = label; list.forEach((x) => g.append(new Option(x.name + (x.unit ? ' (' + x.unit + ')' : ''), x.name))); return g; };
+  sel.replaceChildren(...[need.length ? group('ต้องซื้อ', need) : null, group(need.length ? 'อื่น ๆ' : 'ทั้งหมด', rest)].filter(Boolean));
+  if (keep && F.items.some((x) => x.name === keep)) sel.value = keep;
+
+  $('buyCount').textContent = need.length ? '(' + need.length + ' รายการ)' : '';
+  $('toBuy').replaceChildren(...(need.length ? need.map((x) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.textContent = x.name;
+    const s = document.createElement('small'); s.textContent = 'มี ' + n(x.onHand) + ' ' + x.unit + (x.packs ? ' · ซื้อ ' + x.packs + ' แพ็ก' : '') + (x.supplier ? ' · ' + x.supplier : '');
+    b.append(s); b.onclick = () => { setMode('buy'); $('item').value = x.name; $('packs').value = x.packs || ''; $('buyUnits').value = ''; info(); $('packs').focus(); window.scrollTo({top: 0, behavior: 'smooth'}); };
+    li.append(b, pill(x.status)); return li;
+  }) : [Object.assign(document.createElement('li'), {textContent: 'ไม่มีของต้องซื้อตอนนี้'})]));
+
+  $('recent').replaceChildren(...(F.recent.length ? F.recent.map((r) => {
+    const li = document.createElement('li'), d = document.createElement('div');
+    d.textContent = r.item; const s = document.createElement('small'); s.textContent = r.date + ' · ' + (r.note || r.type); d.append(s);
+    const q = document.createElement('b'), v = Number(String(r.qty).replace(/,/g, '')) || 0;
+    q.textContent = (r.type === 'Waste' ? '−' : v > 0 ? '+' : '') + r.qty;
+    li.append(d, q); return li;
+  }) : [Object.assign(document.createElement('li'), {textContent: 'ยังไม่มีบันทึก'})]));
+  info();
+}
+
+function info() {
+  const x = cur(); if (!x) return;
+  $('iOn').textContent = n(x.onHand) + ' ' + x.unit;
+  $('iPack').textContent = x.packSize ? n(x.packSize) + ' ' + x.unit : 'ไม่ได้ตั้ง';
+  $('iStatus').replaceChildren(pill(x.status));
+  document.querySelectorAll('.u').forEach((u) => { u.textContent = x.unit || 'units'; });
+  calc();
+}
+
+function calc() {
+  const x = cur(), c = $('calc'); if (!x) return;
+  let t = '';
+  if (mode === 'buy') {
+    const p = Number($('packs').value) || 0, u = Number($('buyUnits').value) || 0;
+    if (p > 0 && x.packSize) t = p + ' แพ็ก = ' + n(p * x.packSize) + ' ' + x.unit + (x.packPrice ? ' · ประมาณ ฿' + n(p * x.packPrice, 0) : '') + ' → จะมี ' + n(x.onHand + p * x.packSize) + ' ' + x.unit;
+    else if (p > 0) t = 'รายการนี้ยังไม่ได้ตั้งขนาดแพ็กใน tab Stock: ใส่เป็นหน่วยแทน';
+    else if (u > 0) t = 'จะมี ' + n(x.onHand + u) + ' ' + x.unit;
+  } else if (mode === 'count') {
+    const v = $('counted').value;
+    if (v !== '') { const d = Number(v) - x.onHand; t = d === 0 ? 'ตรงกับในระบบแล้ว' : 'ปรับ ' + (d > 0 ? '+' : '') + n(d) + ' ' + x.unit + ' ให้ตรงกับที่นับได้'; }
+  } else {
+    const w = Number($('wasteUnits').value) || 0;
+    if (w > 0) t = 'จะเหลือ ' + n(x.onHand - w) + ' ' + x.unit;
+  }
+  c.hidden = !t; c.textContent = t;
+}
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+  $('buyBox').hidden = m !== 'buy'; $('countBox').hidden = m !== 'count'; $('wasteBox').hidden = m !== 'waste';
+  $('saveOk').hidden = true; $('saveErr').hidden = true; calc();
+}
+
+function load(after) {
+  google.script.run.withSuccessHandler((f) => {
+    F = f; $('loading').hidden = true; $('form').hidden = false;
+    if (!$('date').value) $('date').value = f.today;
+    draw(); if (after) after();
+  }).withFailureHandler((e) => { $('loading').hidden = true; $('loadErr').hidden = false; $('loadErr').textContent = 'โหลดไม่สำเร็จ: ' + (e && e.message || e); }).getStockForm();
+}
+
+document.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+$('item').addEventListener('change', () => { $('saveOk').hidden = true; info(); });
+['packs', 'buyUnits', 'counted', 'wasteUnits'].forEach((id) => $(id).addEventListener('input', calc));
+$('packs').addEventListener('input', () => { if ($('packs').value) $('buyUnits').value = ''; });
+$('buyUnits').addEventListener('input', () => { if ($('buyUnits').value) $('packs').value = ''; });
+
+let savedPin = ''; try { savedPin = sessionStorage.getItem('jb-order-pin') || ''; } catch (e) {}
+$('pinCard').hidden = !PIN_REQUIRED || !!savedPin; $('pin').value = savedPin;
+
+$('form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const x = cur(); if (!x) return;
+  const entry = {item: x.name, type: mode, date: $('date').value, note: $('note').value,
+    packs: $('packs').value, units: mode === 'buy' ? $('buyUnits').value : $('wasteUnits').value, counted: $('counted').value};
+  $('save').disabled = true; $('save').textContent = 'กำลังบันทึก…'; $('saveErr').hidden = true; $('saveOk').hidden = true;
+  google.script.run.withSuccessHandler((r) => {
+    $('save').disabled = false; $('save').textContent = 'บันทึก';
+    if (r && r.needPin) { $('pinCard').hidden = false; $('saveErr').hidden = false; $('saveErr').textContent = 'PIN ไม่ถูกต้อง'; try { sessionStorage.removeItem('jb-order-pin'); } catch (e) {} $('pin').focus(); return; }
+    if (!r || !r.ok) { $('saveErr').hidden = false; $('saveErr').textContent = (r && r.error) || 'บันทึกไม่สำเร็จ'; return; }
+    try { sessionStorage.setItem('jb-order-pin', $('pin').value); } catch (e) {}
+    const msg = r.nochange ? x.name + ': ตรงกับในระบบแล้ว ไม่ต้องปรับ'
+      : 'บันทึกแล้ว: ' + r.item + ' ' + (r.type === 'Waste' || r.qty < 0 ? '−' : '+') + n(Math.abs(r.qty)) + ' ' + r.unit + ' · ตอนนี้มี ' + n(r.onHand) + ' ' + r.unit;
+    ['packs', 'buyUnits', 'counted', 'wasteUnits', 'note'].forEach((id) => { $(id).value = ''; });
+    load(() => { $('saveOk').hidden = false; $('saveOk').textContent = msg; calc(); });
+  }).withFailureHandler((e) => { $('save').disabled = false; $('save').textContent = 'บันทึก'; $('saveErr').hidden = false; $('saveErr').textContent = String(e && e.message || e); })
+    .addStock($('pin').value, entry);
+});
+
+load();
+</script>
+</body>
+</html>
